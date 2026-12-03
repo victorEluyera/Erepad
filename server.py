@@ -180,6 +180,7 @@ class KeyboardBackend:
         self.held = set()
         self.right = (0.0, 0.0)
         self._acc = [0.0, 0.0]
+        self._wake = threading.Event()
         threading.Thread(target=self._mouse_loop, daemon=True).start()
 
     def _set(self, k, down):
@@ -202,18 +203,25 @@ class KeyboardBackend:
             self._set(LEFT_STICK_KEYS["right"], x > t)
         else:
             self.right = (x, y)
+            self._wake.set()
 
     def _mouse_loop(self):
+        idle = lambda v: abs(v[0]) <= 0.08 and abs(v[1]) <= 0.08
         while True:
+            if idle(self.right):
+                # stick at rest: sleep until it moves (no CPU use while idle)
+                self._wake.clear()
+                if idle(self.right):
+                    self._wake.wait()
+                continue
             x, y = self.right
-            if abs(x) > 0.08 or abs(y) > 0.08:
-                # squared curve: fine aim near the centre, fast at the edge
-                self._acc[0] += x * abs(x) * MOUSE_SPEED
-                self._acc[1] += y * abs(y) * MOUSE_SPEED
-                dx, dy = int(self._acc[0]), int(self._acc[1])
-                if dx or dy:
-                    self._acc[0] -= dx; self._acc[1] -= dy
-                    mouse_move(dx, dy)
+            # squared curve: fine aim near the centre, fast at the edge
+            self._acc[0] += x * abs(x) * MOUSE_SPEED
+            self._acc[1] += y * abs(y) * MOUSE_SPEED
+            dx, dy = int(self._acc[0]), int(self._acc[1])
+            if dx or dy:
+                self._acc[0] -= dx; self._acc[1] -= dy
+                mouse_move(dx, dy)
             time.sleep(1 / 120)
 
     def reset(self):

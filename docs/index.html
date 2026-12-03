@@ -9,6 +9,7 @@
 <meta property="og:description" content="Turn your phone into an Xbox controller, mouse and keyboard for your PC. Up to 4 players. Free.">
 <meta property="og:image" content="icon.png">
 <meta name="theme-color" content="#07060f">
+<meta name="author" content="Victor Eluyera">
 <link rel="icon" href="icon.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -255,6 +256,9 @@
   .coin { display:inline-block; font-size:56px; animation:coin 1.4s linear infinite; margin-bottom:10px; filter:drop-shadow(0 0 16px var(--y)); }
   @keyframes coin { 0% { transform:rotateY(0); } 100% { transform:rotateY(360deg); } }
   footer { color:var(--dim); font-size:15px; padding:30px 0 50px; text-align:center; border-top:1px solid rgba(139,92,255,.2); font-weight:600; }
+  .credit { margin-top:34px; font-family:var(--pix); font-size:10px; color:var(--dim); letter-spacing:1px; line-height:2; }
+  .credit b { color:var(--y); font-weight:400; text-shadow:0 0 10px rgba(255,210,63,.5); }
+  footer .by { color:var(--text); }
   footer .k { font-family:var(--pix); font-size:8px; color:#4a4670; margin-top:10px; display:block; letter-spacing:1px; }
 
   /* reveal */
@@ -275,6 +279,27 @@
   @keyframes rainbow { to { filter:hue-rotate(360deg); } }
   body.shake { animation:shake .4s; }
   @keyframes shake { 20% { transform:translate(-6px,3px); } 40% { transform:translate(5px,-4px); } 60% { transform:translate(-4px,2px); } 80% { transform:translate(3px,-1px); } }
+
+  /* lite mode: slow PCs / phones get the same page with the heavy effects off */
+  body.lite .grid-floor { animation:none; }
+  body.lite .sun { filter:none; }
+  body.lite .scan, body.lite #cursorGlow, body.lite .floaty, body.lite .phoneglow { display:none; }
+  body.lite nav { backdrop-filter:none; -webkit-backdrop-filter:none; background:rgba(7,6,15,.92); }
+  body.lite .level { backdrop-filter:none; }
+  body.lite .feat::before, body.lite .phone::before { animation:none; }
+  body.lite .glitch { filter:none; }
+  body.lite .screen::after, body.lite .btn.primary::after { display:none; }
+  body.lite .ticker .track { animation-duration:45s; }
+  body.paused *, body.paused *::before, body.paused *::after { animation-play-state:paused !important; }
+
+  .ere { display:flex; width:max-content; max-width:100%; flex-wrap:wrap; align-items:baseline; gap:10px; margin:0 0 18px; padding:8px 14px; border-radius:12px; background:rgba(255,210,63,.08); border:1px solid rgba(255,210,63,.35); font-weight:600; color:var(--dim); font-size:16px; }
+  .ere .yo { font-weight:700; font-size:24px; color:var(--y); text-shadow:0 0 12px rgba(255,210,63,.5); }
+  .ere i { font-style:normal; color:var(--text); }
+  .meaning { max-width:720px; margin:0 auto; text-align:center; }
+  .meaning .word { font-weight:700; font-size:clamp(70px,14vw,150px); line-height:1; color:var(--y); text-shadow:0 0 30px rgba(255,210,63,.45), 4px 4px 0 var(--m); display:inline-block; animation:bob 3s ease-in-out infinite; }
+  .meaning .say { font-family:var(--pix); font-size:11px; color:var(--c); margin:18px 0 22px; letter-spacing:2px; }
+  .meaning p { color:var(--dim); font-size:19px; font-weight:500; margin:0 0 10px; }
+  .meaning p b { color:var(--text); }
 
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after { animation:none !important; transition:none !important; }
@@ -314,6 +339,7 @@
   <div class="hero">
     <div>
       <div class="press"><span class="dot"></span>PRESS START</div>
+      <div class="ere"><span class="yo" lang="yo">Eré</span> <span>is Yorùbá for <i>“play”</i></span></div>
       <h1>
         <span class="line"><span>Your phone</span></span>
         <span class="line"><span>is the</span></span>
@@ -421,6 +447,16 @@
   </div>
 </section>
 
+<section id="name">
+  <div class="wrap meaning">
+    <span class="tag reveal">// WHY THE NAME</span>
+    <div class="reveal"><span class="word" lang="yo">Eré</span></div>
+    <div class="say reveal">SAY IT: "EH-RAY"</div>
+    <p class="reveal"><b>Eré</b> means <b>play</b> or <b>game</b> in Yorùbá. Kids playing outside are <i lang="yo">ń ṣeré</i>: they are playing.</p>
+    <p class="reveal"><b>Eré + pad = Erepad</b>: the pad you play with.</p>
+  </div>
+</section>
+
 <section class="final">
   <div class="wrap">
     <div class="coin reveal">🪙</div>
@@ -428,16 +464,24 @@
     <p class="sub reveal">Free for Windows 10 and 11.</p>
     <a class="btn primary download reveal" href="#"><span class="ico">⬇</span> Download Erepad</a>
     <div class="press"><span class="dot"></span>INSERT COIN TO CONTINUE</div>
+    <div class="credit reveal">GAME DESIGN &amp; CODE<br><b>DEVELOPED BY VICTOR ELUYERA</b></div>
   </div>
 </section>
 
-<footer>Erepad · made for couch gaming · <a class="repo" href="#">Source code</a><span class="k">↑ ↑ ↓ ↓ ← → ← → B A</span></footer>
+<footer>Erepad · Developed by <span class="by">Victor Eluyera</span> · <span lang="yo">Eré</span> means play · made for couch gaming · <a class="repo" href="#">Source code</a><span class="k">↑ ↑ ↓ ↓ ← → ← → B A</span></footer>
 
 <script>
 (() => {
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
   const isPhone = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
   if (isPhone) document.body.classList.add('phone');
+
+  // ---- performance: start in lite mode on weak devices, and drop to it if frames are slow ----
+  const conn = navigator.connection || {};
+  let lite = isPhone || (navigator.hardwareConcurrency || 8) <= 4 || (navigator.deviceMemory || 8) <= 4 || !!conn.saveData;
+  if (lite) document.body.classList.add('lite');
+  // stop every animation while the tab is hidden: no CPU or battery spent in the background
+  document.addEventListener('visibilitychange', () => document.body.classList.toggle('paused', document.hidden));
   const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
   const store = (area, k, v) => { try { const st = window[area]; if (v === undefined) return st.getItem(k); st.setItem(k, v); } catch { return null; } };
 
@@ -450,8 +494,16 @@
   // ---- GitHub links ----
   const REPO = 'victorEluyera/Erepad';
   const configured = !REPO.startsWith('YOUR-');
+  // Download link: a copy of Erepad.exe is hosted next to this page, so the button always works.
+  // Once a GitHub Release with Erepad.exe exists, the button uses that instead (GitHub counts those downloads).
+  const HOSTED = 'Erepad.exe', RELEASE = `https://github.com/${REPO}/releases/latest/download/Erepad.exe`;
+  if (configured) fetch(`https://api.github.com/repos/${REPO}/releases/latest`)
+    .then(r => r.ok ? r.json() : null)
+    .then(rel => { if (rel && (rel.assets || []).some(x => x.name === 'Erepad.exe')) $$('.download').forEach(a => a.href = RELEASE); })
+    .catch(() => {});
   $$('.download').forEach(a => {
-    a.href = configured ? `https://github.com/${REPO}/releases/latest/download/Erepad.exe` : '#';
+    a.href = HOSTED;
+    a.setAttribute('download', 'Erepad.exe');
     a.addEventListener('click', e => {
       if (!configured) { e.preventDefault(); alert('Download link not set yet.'); return; }
       const r = a.getBoundingClientRect();
@@ -558,12 +610,15 @@
     const el = e.target.closest('.m[data-k]'); if (el) press(el.dataset.k, true);
   });
   // stage has aria-hidden & pointer events still work
+  let heroOn = true;
+  new IntersectionObserver(es => heroOn = es[0].isIntersecting).observe(screen);
   if (!reduce) {
     const seq = ['A', 'A', 'X', 'B', 'Y', 'RT', 'A', 'DPAD', 'X', 'X', 'Y', 'B', 'LT', 'A'];
     let i = 0;
-    setInterval(() => { press(seq[i++ % seq.length]); }, 420);
+    setInterval(() => { if (heroOn && !document.hidden) press(seq[i++ % seq.length]); }, 420);
     let tA = 0;
     setInterval(() => {
+      if (!heroOn || document.hidden) return;
       tA += .08;
       moveStick('lstick', tA * 1.3, .5 + .5 * Math.sin(tA * .7));
       moveStick('rstick', -tA * 2, .4 + .4 * Math.cos(tA));
@@ -575,7 +630,7 @@
 
   // ---- 3D tilt on phone with mouse ----
   const pw = $('#phonewrap');
-  if (!reduce && !isPhone) {
+  if (!reduce && !lite) {
     document.querySelector('.stage').addEventListener('pointermove', e => {
       const r = pw.getBoundingClientRect();
       const dx = (e.clientX - r.left) / r.width - .5, dy = (e.clientY - r.top) / r.height - .5;
@@ -586,7 +641,7 @@
   }
 
   // ---- tilt cards ----
-  if (!reduce && !isPhone) $$('.feat').forEach(card => {
+  if (!reduce && !lite) $$('.feat').forEach(card => {
     card.addEventListener('pointermove', e => {
       const r = card.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
       card.style.transform = `perspective(700px) rotateX(${(.5 - y) * 14}deg) rotateY(${(x - .5) * 14}deg) translateY(-4px)`;
@@ -658,6 +713,7 @@
   sizeFx(); addEventListener('resize', sizeFx);
   function burst(x, y, n = 80, cols = ['#3ecf8e', '#22e4ff', '#ff2bd6', '#ffd23f', '#ff5470', '#8b5cff']) {
     if (reduce) return;
+    if (lite) n = Math.ceil(n / 3);
     for (let i = 0; i < n; i++) {
       const a = Math.random() * Math.PI * 2, s = 3 + Math.random() * 9;
       parts.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 4, life: 60 + Math.random() * 50, c: cols[i % cols.length], w: 4 + Math.random() * 6, r: Math.random() * 6, vr: (Math.random() - .5) * .4, sq: Math.random() < .5 });
@@ -670,7 +726,7 @@
     for (const p of parts) {
       p.vy += .25; p.vx *= .985; p.x += p.vx; p.y += p.vy; p.r += p.vr;
       fx.save(); fx.translate(p.x, p.y); fx.rotate(p.r); fx.globalAlpha = Math.min(1, p.life / 30);
-      fx.fillStyle = p.c; fx.shadowColor = p.c; fx.shadowBlur = 8;
+      fx.fillStyle = p.c; if (!lite) { fx.shadowColor = p.c; fx.shadowBlur = 8; }
       if (p.sq) fx.fillRect(-p.w / 2, -p.w / 4, p.w, p.w / 2); else { fx.beginPath(); fx.arc(0, 0, p.w / 2.5, 0, 7); fx.fill(); }
       fx.restore();
     }
@@ -684,16 +740,31 @@
   let stars = [], W, H;
   function sizeBg() {
     W = bg.width = innerWidth; H = bg.height = innerHeight;
-    stars = Array.from({ length: Math.min(220, (W * H) / 6000 | 0) }, () => ({ x: (Math.random() - .5) * W, y: (Math.random() - .5) * H, z: Math.random() * W }));
+    stars = Array.from({ length: Math.min(lite ? 70 : 220, (W * H) / (lite ? 14000 : 6000) | 0) }, () => ({ x: (Math.random() - .5) * W, y: (Math.random() - .5) * H, z: Math.random() * W }));
   }
   sizeBg(); addEventListener('resize', sizeBg);
   let warp = 1, mx = 0, my = 0;
   addEventListener('pointermove', e => {
+    if (lite) return;
     mx = (e.clientX / innerWidth - .5); my = (e.clientY / innerHeight - .5);
     const cg = $('#cursorGlow'); cg.style.left = e.clientX + 'px'; cg.style.top = e.clientY + 'px';
   }, { passive: true });
-  let lastY = scrollY;
-  function bgLoop() {
+  let lastY = scrollY, lastT = 0, frames = 0, slow = 0, t0 = performance.now();
+  function goLite() {
+    if (lite) return;
+    lite = true; document.body.classList.add('lite'); sizeBg();
+    $$('.floaty').forEach(f => f.style.display = 'none');
+  }
+  function bgLoop(now) {
+    requestAnimationFrame(bgLoop);
+    // watch the first few seconds: if the PC can't keep ~40 fps, switch to lite mode
+    // (the first 1.5 s are skipped: fonts and the boot screen cause a little jank on any PC)
+    if (!lite && lastT && t0 !== Infinity && now - t0 > 1500 && !document.hidden) {
+      frames++; if (now - lastT > 28) slow++;
+      if (now - t0 > 5000) { if (frames > 30 && slow / frames > .4) goLite(); t0 = Infinity; }
+    }
+    if (lite && now - lastT < 32) return;   // ~30 fps is plenty for a background
+    lastT = now;
     const dy = Math.abs(scrollY - lastY); lastY = scrollY;
     warp += ((1 + Math.min(dy, 80) / 6) - warp) * .08;
     g.fillStyle = 'rgba(7,6,15,.35)'; g.fillRect(0, 0, W, H);
@@ -707,11 +778,10 @@
       g.strokeStyle = `rgba(${180 + b * 75 | 0},${200 + b * 55 | 0},255,${b})`; g.lineWidth = b * 2;
       g.beginPath(); g.moveTo(x2, y2); g.lineTo(x, y); g.stroke();
     }
-    requestAnimationFrame(bgLoop);
   }
-  if (!reduce) bgLoop(); else { g.fillStyle = '#07060f'; g.fillRect(0, 0, innerWidth, innerHeight); }
+  if (!reduce) requestAnimationFrame(bgLoop); else { g.fillStyle = '#07060f'; g.fillRect(0, 0, innerWidth, innerHeight); }
 
-  if (!reduce) {
+  if (!reduce && !lite) {
     const sym = ['▲', '●', '■', '✕', 'A', 'B', 'X', 'Y', '✚'], cols = ['#3ecf8e', '#ff5470', '#4c8dff', '#ffd23f', '#ff2bd6', '#22e4ff'];
     for (let i = 0; i < 14; i++) {
       const s = document.createElement('div'); s.className = 'floaty'; s.setAttribute('aria-hidden', 'true');

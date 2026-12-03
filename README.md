@@ -1,5 +1,7 @@
 # Erepad
 
+*Eré* means "play" in Yorùbá. Developed by **Victor Eluyera**.
+
 Turn your phone into a game controller, mouse and keyboard for your Windows laptop. No app to install on the phone: it runs in the phone's browser.
 
 ## Features

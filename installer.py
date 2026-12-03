@@ -73,7 +73,7 @@ def _make_shortcuts(exe):
 def _register(exe, version):
     q = f'"{exe}"'
     with winreg.CreateKey(winreg.HKEY_CURRENT_USER, UNINSTALL_KEY) as k:
-        for name, val in {"DisplayName": APP, "DisplayVersion": version, "Publisher": APP,
+        for name, val in {"DisplayName": APP, "DisplayVersion": version, "Publisher": "Victor Eluyera",
                           "DisplayIcon": str(exe), "InstallLocation": str(exe.parent),
                           "UninstallString": f"{q} --uninstall"}.items():
             winreg.SetValueEx(k, name, 0, winreg.REG_SZ, val)
