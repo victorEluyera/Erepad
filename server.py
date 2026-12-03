@@ -30,7 +30,7 @@ import websockets
 HTTP_PORT = 8000
 WS_PORT = 8765
 HTTPS_PORT = 8443  # secure page + game link on one port: phones need https for motion sensors
-VERSION = "1.1.0"
+VERSION = "1.2.0"
 # When packed as Erepad.exe, bundled files live in a temporary folder (sys._MEIPASS).
 BASE_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).parent))
 STATIC_DIR = BASE_DIR / "static"

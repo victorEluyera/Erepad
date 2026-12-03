@@ -212,6 +212,14 @@
     <div class="row">Button size <input type="range" id="scale" min="0.7" max="1.4" step="0.05"></div>
     <div class="row">See-through <input type="range" id="opacity" min="0.3" max="1" step="0.05"></div>
     <div class="row"><label><input type="checkbox" id="vibrate"> Vibrate on press and game rumble (Android)</label></div>
+    <h3>Joystick feel</h3>
+    <div class="seg" id="curveSeg"></div>
+    <div class="row">Turning speed (right stick) <input type="range" id="speedR" min="0.3" max="1" step="0.05"> <span id="speedRV"></span></div>
+    <div class="row">Moving speed (left stick) <input type="range" id="speedL" min="0.3" max="1" step="0.05"> <span id="speedLV"></span></div>
+    <div class="hint"><b>Smooth</b> and <b>Precise</b> make small thumb moves slow and exact; pushing to the edge is still fast. Lower <b>Turning speed</b> if the camera spins too fast.</div>
+    <h3>D-pad sends</h3>
+    <div class="seg" id="dpadSeg"></div>
+    <div class="hint">If the D-pad does nothing in your game, pick <b>Left stick</b>: many games only move your character with the stick.</div>
     <div class="row" id="modeRow" style="color:var(--dim)"></div>
     <h3>Motion controls</h3>
     <div id="motionBox"></div>
@@ -355,9 +363,12 @@
   }
   const goSecure = () => { location.href = `https://${location.hostname}:${laptop?.secure_port || 8443}/#cfg=${packSettings()}`; };
   const goNormal = () => { location.href = `http://${location.hostname}:8000/#cfg=${packSettings()}`; };
-  const prefs = Object.assign({ preset: 'xbox', theme: 'midnight', scale: 1, opacity: 1, vibrate: true }, store.get('prefs', {}));
+  const prefs = Object.assign({ preset: 'xbox', theme: 'midnight', scale: 1, opacity: 1, vibrate: true, dpadMode: 'dpad', stickCurve: 'smooth', speedL: 1, speedR: 0.75 }, store.get('prefs', {}));
   let controls = loadLayout();
-  function loadLayout() { return store.get('layout.' + prefs.preset, null) || PRESETS[prefs.preset].controls(); }
+  function loadLayout() {
+    if (!PRESETS[prefs.preset]) prefs.preset = 'xbox';
+    return store.get('layout.' + prefs.preset, null) || PRESETS[prefs.preset].controls();
+  }
   function saveLayout() { store.set('layout.' + prefs.preset, controls); }
   function savePrefs() { store.set('prefs', prefs); }
 
@@ -626,6 +637,16 @@
   }
 
   const fingerOn = {};   // stick id -> held by a finger right now
+  // Stick feel. A curve makes small thumb moves gentle and precise while the edge is still full speed.
+  const CURVES = { linear: 1, smooth: 1.8, precise: 2.6 };
+  function shapeStick(id, x, y) {
+    const len = Math.hypot(x, y);
+    const DZ = 0.08;   // a resting thumb near the middle sends nothing
+    if (len <= DZ) return [0, 0];
+    const m = Math.min(1, (len - DZ) / (1 - DZ));
+    const out = Math.pow(m, CURVES[prefs.stickCurve] || 1) * (id === 'R' ? prefs.speedR : prefs.speedL);
+    return [x / len * out, y / len * out];
+  }
   function bindStick(el, c) {
     const knob = el.querySelector('.knob');
     let pid = null, cx = 0, cy = 0, r = 1;
@@ -634,7 +655,8 @@
       let x = (e.clientX - cx) / r, y = (e.clientY - cy) / r;
       const len = Math.hypot(x, y); if (len > 1) { x /= len; y /= len; }
       knob.style.transform = `translate(${x * r * 0.6}px, ${y * r * 0.6}px)`;
-      sendLatest(c.id, { t: 's', id: c.id, x: +x.toFixed(3), y: +y.toFixed(3) });
+      const [sx, sy] = shapeStick(c.id, x, y);
+      sendLatest(c.id, { t: 's', id: c.id, x: +sx.toFixed(3), y: +sy.toFixed(3) });
     };
     el.addEventListener('pointerdown', (e) => {
       e.preventDefault(); if (pid !== null) return;
@@ -656,11 +678,21 @@
     const arms = { UP: el.querySelector('.u'), DOWN: el.querySelector('.d'), LEFT: el.querySelector('.l'), RIGHT: el.querySelector('.r') };
     const held = new Set();
     let pid = null;
+    const asButtons = prefs.dpadMode !== 'stick', asStick = prefs.dpadMode === 'stick' || prefs.dpadMode === 'both';
     const apply = (want) => {
+      let changed = false;
       for (const k of Object.keys(arms)) {
         const on = want.has(k);
-        if (on && !held.has(k)) { held.add(k); arms[k].classList.add('on'); send({ t: 'b', id: k, v: 1 }); buzz(); }
-        if (!on && held.has(k)) { held.delete(k); arms[k].classList.remove('on'); send({ t: 'b', id: k, v: 0 }); }
+        if (on && !held.has(k)) { held.add(k); arms[k].classList.add('on'); if (asButtons) send({ t: 'b', id: k, v: 1 }); buzz(); changed = true; }
+        if (!on && held.has(k)) { held.delete(k); arms[k].classList.remove('on'); if (asButtons) send({ t: 'b', id: k, v: 0 }); changed = true; }
+      }
+      // Left stick mode: full push in the D-pad's direction (diagonals too)
+      if (asStick && changed && !fingerOn.L) {
+        let x = (held.has('RIGHT') ? 1 : 0) - (held.has('LEFT') ? 1 : 0), y = (held.has('DOWN') ? 1 : 0) - (held.has('UP') ? 1 : 0);
+        if (x && y) { x *= Math.SQRT1_2; y *= Math.SQRT1_2; }
+        fingerOn.DPAD = held.size > 0;   // tilt steering waits while the D-pad drives the stick
+        if (!held.size) tiltLast = null;
+        sendLatest('L', { t: 's', id: 'L', x: +x.toFixed(3), y: +y.toFixed(3) });
       }
     };
     const move = (e) => {
@@ -771,10 +803,26 @@
     document.getElementById('opacity').value = prefs.opacity;
     document.getElementById('vibrate').checked = prefs.vibrate;
     nameInput.value = myName;
+    document.getElementById('curveSeg').innerHTML = [['linear', 'Direct'], ['smooth', 'Smooth'], ['precise', 'Precise']]
+      .map(([v, t]) => `<button data-cv="${v}" class="${prefs.stickCurve === v ? 'cur' : ''}">${t}</button>`).join('');
+    for (const k of ['speedR', 'speedL']) { document.getElementById(k).value = prefs[k]; document.getElementById(k + 'V').textContent = Math.round(prefs[k] * 100) + '%'; }
+    document.getElementById('dpadSeg').innerHTML = [['dpad', '✚ D-pad'], ['stick', '🕹 Left stick'], ['both', 'Both']]
+      .map(([v, t]) => `<button data-dm="${v}" class="${prefs.dpadMode === v ? 'cur' : ''}">${t}</button>`).join('');
     renderMotion();
     updateModeRow();
     loadLaptop();
   }
+  document.getElementById('curveSeg').addEventListener('click', (e) => {
+    const v = e.target.closest('[data-cv]')?.dataset.cv; if (!v) return;
+    prefs.stickCurve = v; savePrefs(); fillMenu();
+  });
+  for (const k of ['speedR', 'speedL']) document.getElementById(k).addEventListener('input', (e) => {
+    prefs[k] = +e.target.value; savePrefs(); document.getElementById(k + 'V').textContent = Math.round(prefs[k] * 100) + '%';
+  });
+  document.getElementById('dpadSeg').addEventListener('click', (e) => {
+    const v = e.target.closest('[data-dm]')?.dataset.dm; if (!v) return;
+    prefs.dpadMode = v; savePrefs(); render(); fillMenu();
+  });
   presetGrid.addEventListener('click', (e) => { const k = e.target.closest('[data-p]')?.dataset.p; if (k) { prefs.preset = k; savePrefs(); controls = loadLayout(); render(); fillMenu(); } });
   themeGrid.addEventListener('click', (e) => { const k = e.target.closest('[data-t]')?.dataset.t; if (k) { prefs.theme = k; savePrefs(); render(); fillMenu(); } });
   document.getElementById('scale').addEventListener('input', (e) => { prefs.scale = +e.target.value; savePrefs(); render(); });
@@ -934,6 +982,8 @@
   Object.entries({ tilt: 'off', tiltRange: 35, tiltFlipY: false, air: false, airSens: 1, airFlipX: false, airFlipY: false })
     .forEach(([k, v]) => { if (prefs[k] == null) prefs[k] = v; });
   let grav = null, g0 = null, listening = false, gotMotion = false, tiltLast = null, lastMotionAt = 0;
+  // air mouse: sensor drift learned while the phone is still, and smoothed turn speeds
+  let bias = { a: 0, b: 0, g: 0 }, still = 0, airYaw = 0, airPitch = 0;
   const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const motionWanted = () => prefs.tilt !== 'off' || prefs.air;
 
@@ -971,7 +1021,7 @@
     const inPad = prefs.view !== 'mouse' && !editing && !menu.classList.contains('open');
 
     // --- tilt -> left stick
-    if (prefs.tilt !== 'off' && inPad && !fingerOn.L) {
+    if (prefs.tilt !== 'off' && inPad && !fingerOn.L && !fingerOn.DPAD) {
       // Turning the phone like a wheel = rotating the gravity direction around the screen's own axis.
       const steer = Math.atan2(g0.x * grav.y - g0.y * grav.x, g0.x * grav.x + g0.y * grav.y) * 180 / Math.PI;
       let x = clamp1(dead(steer / prefs.tiltRange)), y = 0;
@@ -988,17 +1038,35 @@
       const m = document.getElementById('tiltMeter'); if (m) m.firstElementChild.style.left = (50 + x * 48) + '%';
     }
 
-    // --- air mouse: turn left/right and tip up/down to move the cursor
+    // --- air mouse: behaves like a mouse. Turn the phone left/right or tip it up/down and the
+    // cursor follows, even for small, slow moves; fast moves go further.
     if (prefs.air && prefs.view === 'mouse' && e.rotationRate) {
       const r = e.rotationRate;   // degrees per second: alpha = around z, beta = around x, gamma = around y
+      let wa = (r.alpha || 0) - bias.a, wb = (r.beta || 0) - bias.b, wg = (r.gamma || 0) - bias.g;
+      // Learn the sensor's drift while the phone is held still (after ~0.5 s of calm),
+      // so tiny real movements aren't confused with drift.
+      if (Math.abs(wa) < 1.5 && Math.abs(wb) < 1.5 && Math.abs(wg) < 1.5) {
+        if (++still > 30) { bias.a += wa * 0.02; bias.b += wb * 0.02; bias.g += wg * 0.02; }
+      } else still = 0;
+      // Which way is "up" for the room, and which way is "right" for the screen, from how the
+      // phone is held right now (upright, flat like a remote, or sideways).
       const len = Math.hypot(grav.x, grav.y, grav.z) || 1;
       const sgn = isIOS ? -1 : 1;   // iPhones report the gravity direction the other way round
       const up = { x: sgn * grav.x / len, y: sgn * grav.y / len, z: sgn * grav.z / len };
-      let yaw = (r.beta || 0) * up.x + (r.gamma || 0) * up.y + (r.alpha || 0) * up.z;   // turning around the room's vertical
-      let pitch = r.beta || 0;                                                            // tipping the top up or down
-      if (Math.abs(yaw) < 2) yaw = 0;
-      if (Math.abs(pitch) < 2) pitch = 0;
-      const k = 22 * prefs.airSens;   // cursor pixels per degree
+      const ang = (screen.orientation && screen.orientation.angle) || 0;
+      const right = ang === 90 ? { x: 0, y: -1, z: 0 } : ang === 270 ? { x: 0, y: 1, z: 0 } : ang === 180 ? { x: -1, y: 0, z: 0 } : { x: 1, y: 0, z: 0 };
+      const d = right.x * up.x + right.y * up.y + right.z * up.z;   // keep "right" level with the floor
+      const rh = { x: right.x - d * up.x, y: right.y - d * up.y, z: right.z - d * up.z };
+      const rl = Math.hypot(rh.x, rh.y, rh.z) || 1;
+      const yawNow = wb * up.x + wg * up.y + wa * up.z;               // turning left/right
+      const pitchNow = (wb * rh.x + wg * rh.y + wa * rh.z) / rl;      // tipping up/down
+      // light smoothing: takes out hand shake, keeps it quick
+      airYaw += (yawNow - airYaw) * 0.55; airPitch += (pitchNow - airPitch) * 0.55;
+      const soft = (v) => Math.sign(v) * Math.max(0, Math.abs(v) - 0.35);   // only sensor noise is ignored
+      const yaw = soft(airYaw), pitch = soft(airPitch);
+      // mouse-style acceleration: slow = precise, fast = far
+      const speed = Math.hypot(yaw, pitch);
+      const k = 28 * prefs.airSens * (0.75 + Math.min(1.6, speed / 70));   // cursor pixels per degree
       accX += -yaw * dt * k * (prefs.airFlipX ? -1 : 1);
       accY += -pitch * dt * k * (prefs.airFlipY ? -1 : 1);
     }
