@@ -7,11 +7,13 @@ Run:  python server.py            (auto: one Xbox controller per phone if vgamep
 Then open the printed address on your phone (same Wi-Fi).
 """
 import argparse
+import contextlib
 import asyncio
 import ctypes
 import functools
 import http.server
 import json
+import mimetypes
 import re
 import socket
 import subprocess
@@ -27,7 +29,8 @@ import websockets
 
 HTTP_PORT = 8000
 WS_PORT = 8765
-VERSION = "1.0.1"
+HTTPS_PORT = 8443  # secure page + game link on one port: phones need https for motion sensors
+VERSION = "1.1.0"
 # When packed as Erepad.exe, bundled files live in a temporary folder (sys._MEIPASS).
 BASE_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).parent))
 STATIC_DIR = BASE_DIR / "static"
@@ -424,6 +427,7 @@ class Hub:
                 for p in sorted(self.players.values(), key=lambda q: q.slot)
             ],
             "addrs": ADDRS,
+            "secure_port": HTTPS_PORT if SECURE_ON else None,
         }
 
 
@@ -577,6 +581,63 @@ def start_http():
     threading.Thread(target=srv.serve_forever, daemon=True).start()
 
 
+SECURE_ON = False
+
+
+def secure_page(path):
+    """What the https port answers to a normal (non game-link) request: the phone page
+    and its files. The laptop-only screen (/host, removing players) stays on http://localhost."""
+    if path == "/info":
+        return 200, "application/json", json.dumps(HUB.info() if HUB else {"app": "erepad"}).encode()
+    if path == "/qr.svg":
+        try:
+            import segno
+            return 200, "image/svg+xml", segno.make(URL, error="m").svg_inline(scale=10, border=2).encode()
+        except Exception:
+            return 404, "text/plain", b"not found"
+    if path in ("/", "/index.html"):
+        path = "/index.html"
+    if path in ("/host", "/host.html"):
+        return 404, "text/plain", b"not found"
+    f = (STATIC_DIR / path.lstrip("/")).resolve()
+    if STATIC_DIR.resolve() not in f.parents or not f.is_file():
+        return 404, "text/plain", b"not found"
+    ctype = mimetypes.guess_type(f.name)[0] or "application/octet-stream"
+    if ctype.startswith("text/"):
+        ctype += "; charset=utf-8"
+    return 200, ctype, f.read_bytes()
+
+
+def secure_process_request(connection, request):
+    if request.headers.get("Upgrade", "").lower() == "websocket":
+        return None  # the game link itself
+    from websockets.datastructures import Headers
+    from websockets.http11 import Response
+    import http as _http
+    code, ctype, body = secure_page(urllib.parse.urlparse(request.path).path)
+    headers = Headers([("Content-Type", ctype), ("Content-Length", str(len(body))),
+                       ("Cache-Control", "no-store"), ("Connection", "close")])
+    return Response(code, _http.HTTPStatus(code).phrase, headers, body)
+
+
+def secure_context():
+    """This laptop's own certificate (made once, then reused). None if anything fails:
+    Erepad then simply runs without the secure link."""
+    global SECURE_ON
+    try:
+        import ssl
+        import tlscert
+        ips = [lan_ip()] + [a["ip"] for a in ADDRS if isinstance(a, dict) and a.get("ip")]
+        cert, key = tlscert.ensure(ips)
+        ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)
+        ctx.load_cert_chain(cert, key)
+        SECURE_ON = True
+        return ctx
+    except Exception as e:
+        log(f"Secure link is off ({e}). Tilt and air-mouse controls need it.")
+        return None
+
+
 def xbox_works():
     try:
         XboxBackend().close()
@@ -701,13 +762,23 @@ async def main(mode, open_browser):
     print(f" Erepad running in {mode.upper()} mode  (up to {MAX_PLAYERS} phones)")
     print(f" On your phones (same Wi-Fi) open:  {URL}")
     print(f" Laptop screen with QR code:        http://localhost:{HTTP_PORT}/host")
+    tls = secure_context()
+    if tls:
+        print(f" Secure link (for tilt controls):   https://{lan_ip()}:{HTTPS_PORT}")
     print(" Press Ctrl+C here to stop.")
     print("=" * 56)
     if open_browser:
         webbrowser.open(f"http://localhost:{HTTP_PORT}/host")
     # Generous built-in ping: the phone runs its own faster heartbeat, so this only
     # cleans up links that are truly gone.
-    async with websockets.serve(handle, "0.0.0.0", WS_PORT, compression=None, ping_interval=10, ping_timeout=30):
+    async with contextlib.AsyncExitStack() as stack:
+        await stack.enter_async_context(
+            websockets.serve(handle, "0.0.0.0", WS_PORT, compression=None, ping_interval=10, ping_timeout=30))
+        if tls:
+            # same game link over https/wss, plus the phone page, on one port
+            await stack.enter_async_context(
+                websockets.serve(handle, "0.0.0.0", HTTPS_PORT, ssl=tls, compression=None, ping_interval=10,
+                                 ping_timeout=30, process_request=secure_process_request))
         await asyncio.Future()
 
 

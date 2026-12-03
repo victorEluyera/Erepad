@@ -13,6 +13,7 @@ Turn your phone into a game controller, mouse and keyboard for your Windows lapt
 - **Wireless mouse**: laptop-style touchpad gestures, Left/Middle/Right buttons, scrolling
 - **Keyboard**: type on the laptop from your phone, plus Ctrl/Alt/Shift, arrow keys and media keys
 - **Game rumble** makes the phone vibrate (Android)
+- **Motion controls**: tilt the phone like a steering wheel (or in any direction) to move the left stick, or point it as an **air mouse**. Turn it on in ⚙ settings: it opens a secure link (`https://<laptop>:8443`), and the browser warns once because the laptop signs its own certificate.
 - **QR code** on the laptop to join instantly
 - Reconnects on its own, and switches to the laptop hotspot or USB cable if Wi-Fi drops
 

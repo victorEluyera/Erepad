@@ -17,6 +17,9 @@
   .t-lava   { --bg:#140605; --panel:#2a0d08; --edge:#b5320f; --text:#ffd9b8; --dim:#c86b42; --knob:#4a1a10; --press:#ffb000; --accent:#ff5a1f; }
 
   * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; }
+  html { -webkit-text-size-adjust:100%; text-size-adjust:100%; }
+  /* iPhones zoom into any text box with text under 16px: keep them all at 16px */
+  input, select, textarea { font-size:16px; }
   html, body { margin:0; height:100%; background:var(--bg); color:var(--text); font-family:system-ui, sans-serif; overflow:hidden; touch-action:none; overscroll-behavior:none; }
 
   #rotate { display:none; position:fixed; inset:0; align-items:center; justify-content:center; text-align:center; padding:2rem; font-size:1.2rem; color:var(--dim); background:var(--bg); z-index:15; }
@@ -118,6 +121,16 @@
   .row input[type=range] { flex:1; }
   .actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
   .actions button { flex:1; min-width:120px; padding:10px; border-radius:10px; border:1px solid var(--edge); background:var(--bg); color:var(--text); font-size:14px; }
+  .seg { display:flex; gap:6px; flex-wrap:wrap; margin:4px 0 8px; }
+  .seg button { flex:1; min-width:90px; padding:9px 8px; border-radius:10px; border:2px solid var(--edge); background:var(--bg); color:var(--text); font-size:14px; }
+  .seg button.cur { border-color:var(--accent); }
+  .hint { color:var(--dim); font-size:12px; line-height:1.5; margin:4px 0 8px; }
+  .hint b { color:var(--text); }
+  #motionBox .actions { margin-top:4px; }
+  #tiltMeter { height:8px; border-radius:99px; background:var(--bg); border:1px solid var(--edge); position:relative; overflow:hidden; margin:6px 0 2px; }
+  #tiltMeter i { position:absolute; top:0; bottom:0; left:50%; width:4px; margin-left:-2px; background:var(--accent); border-radius:99px; }
+  #centerBtn { display:none; }
+  body.tilting #centerBtn { display:inline-block; }
   .actions .primary { background:var(--accent); color:#000; border-color:var(--accent); font-weight:700; }
 </style>
 </head>
@@ -129,6 +142,7 @@
 <div id="bar">
   <span id="badge"></span>
   <span id="dot"></span><span id="statusText">connecting…</span><span id="ping"></span>
+  <button class="icon" id="centerBtn" title="Hold the phone how you like, then tap to make that straight">⊙ Center</button>
   <button class="icon" id="viewBtn">🖱 Mouse</button>
   <button class="icon" id="openMenu" title="Settings">⚙</button>
 </div>
@@ -199,6 +213,8 @@
     <div class="row">See-through <input type="range" id="opacity" min="0.3" max="1" step="0.05"></div>
     <div class="row"><label><input type="checkbox" id="vibrate"> Vibrate on press and game rumble (Android)</label></div>
     <div class="row" id="modeRow" style="color:var(--dim)"></div>
+    <h3>Motion controls</h3>
+    <div id="motionBox"></div>
     <div class="actions">
       <button id="edit">✎ Edit layout</button>
       <button id="mirror">⇄ Left-handed swap</button>
@@ -289,11 +305,56 @@
     'LT pedal': { k: 'pedal', id: 'LT', label: 'BRAKE', s: 60, a: 0.55 }, 'RT pedal': { k: 'pedal', id: 'RT', label: 'GAS', s: 60, a: 0.55 },
   };
 
+  // ---------------------------------------------------------------- never zoom
+  // The page asks browsers not to zoom, but iPhone Safari, Samsung Internet and Chrome's
+  // "force enable zoom" setting ignore that. So pinches and double taps are blocked here too.
+  (() => {
+    const typing = (t) => t && t.closest && t.closest('input, textarea, select');
+    const tappable = (t) => t && t.closest && t.closest('button, label, a, input, textarea, select, [data-go]');
+    ['gesturestart', 'gesturechange', 'gestureend'].forEach(ev => document.addEventListener(ev, e => e.preventDefault(), { passive: false }));
+    document.addEventListener('touchstart', e => { if (e.touches.length > 1) e.preventDefault(); }, { passive: false });
+    document.addEventListener('touchmove', e => { if (e.touches.length > 1 || (e.scale && e.scale !== 1)) e.preventDefault(); }, { passive: false });
+    let lastEnd = 0;
+    document.addEventListener('touchend', e => {
+      const now = e.timeStamp;
+      if (now - lastEnd < 350 && !tappable(e.target)) e.preventDefault();   // second tap of a double tap
+      lastEnd = now;
+    }, { passive: false });
+    document.addEventListener('dblclick', e => { if (!typing(e.target)) e.preventDefault(); }, { passive: false });
+    addEventListener('wheel', e => { if (e.ctrlKey) e.preventDefault(); }, { passive: false });
+    // If a browser zoomed in anyway, snap back to normal size.
+    const vp = document.querySelector('meta[name=viewport]');
+    const unzoom = () => {
+      if (window.visualViewport && visualViewport.scale > 1.01) {
+        const c = vp.content; vp.content = c + ', minimum-scale=1'; setTimeout(() => { vp.content = c; }, 50);
+      }
+    };
+    window.visualViewport?.addEventListener('resize', unzoom);
+  })();
+
   // ---------------------------------------------------------------- state
   const store = {
     get(k, d) { try { const v = localStorage.getItem('pp.' + k); return v ? JSON.parse(v) : d; } catch { return d; } },
     set(k, v) { try { localStorage.setItem('pp.' + k, JSON.stringify(v)); } catch {} },
   };
+  // Settings travel with you between the normal and the secure link (each has its own storage).
+  const SECURE = location.protocol === 'https:';
+  const packSettings = () => {
+    const d = {};
+    try { for (let i = 0; i < localStorage.length; i++) { const k = localStorage.key(i); if (k.startsWith('pp.')) d[k] = localStorage.getItem(k); } } catch {}
+    return encodeURIComponent(btoa(unescape(encodeURIComponent(JSON.stringify(d)))));
+  };
+  let arrivedForMotion = false;
+  if (location.hash.startsWith('#cfg=')) {
+    try {
+      const d = JSON.parse(decodeURIComponent(escape(atob(decodeURIComponent(location.hash.slice(5))))));
+      for (const [k, v] of Object.entries(d)) if (k.startsWith('pp.')) localStorage.setItem(k, v);
+      arrivedForMotion = SECURE;
+    } catch {}
+    history.replaceState(null, '', location.pathname);
+  }
+  const goSecure = () => { location.href = `https://${location.hostname}:${laptop?.secure_port || 8443}/#cfg=${packSettings()}`; };
+  const goNormal = () => { location.href = `http://${location.hostname}:8000/#cfg=${packSettings()}`; };
   const prefs = Object.assign({ preset: 'xbox', theme: 'midnight', scale: 1, opacity: 1, vibrate: true }, store.get('prefs', {}));
   let controls = loadLayout();
   function loadLayout() { return store.get('layout.' + prefs.preset, null) || PRESETS[prefs.preset].controls(); }
@@ -323,7 +384,7 @@
     // Make before break: keep the old link (if it still works) until the new one is ready.
     if (ws && ws.readyState === 1) { detach(spare); spare = ws; } else detach(ws);
     const list = hosts(); curHost = list[hostIdx % list.length];
-    const sock = new WebSocket(`ws://${curHost}:8765`);
+    const sock = new WebSocket(SECURE ? `wss://${curHost}:${location.port || 8443}` : `ws://${curHost}:8765`);
     ws = sock; connStart = performance.now();
     if (!spare) statusText.textContent = drops ? 'reconnecting…' : 'connecting…';
     sock.onopen = () => {
@@ -442,6 +503,7 @@
   // Look for other laptops running Erepad on the same network (same first three numbers of the address).
   document.getElementById('scanBtn').addEventListener('click', async () => {
     const list = document.getElementById('laptopList'), btn = document.getElementById('scanBtn');
+    if (SECURE) { list.innerHTML = '<div class="laptop">Finding laptops works on the normal link. <button data-normal="1">Switch to normal link</button></div>'; return; }
     const m = location.hostname.match(/^(\d+\.\d+\.\d+)\.(\d+)$/);
     if (!m) { list.innerHTML = '<div class="laptop">Open this page using the laptop’s number address (like 192.168.1.20:8000) to scan.</div>'; return; }
     btn.disabled = true; list.innerHTML = '';
@@ -466,6 +528,7 @@
     if (!found.length) list.innerHTML = '<div class="laptop">No laptops found. Check that Erepad is running on it and both are on the same Wi-Fi.</div>';
   });
   document.getElementById('laptopList').addEventListener('click', (e) => {
+    if (e.target.dataset?.normal) return goNormal();
     const ip = e.target.dataset?.go; if (ip) location.href = `http://${ip}:8000/`;
   });
 
@@ -528,7 +591,8 @@
   function render() {
     // Rebuilding drops the old elements, so let go of anything still held first.
     if (stage.childElementCount) send({ t: 'r' });
-    document.body.className = 't-' + prefs.theme + (editing ? ' editing' : '') + (prefs.view === 'mouse' && !editing ? ' mousemode' : '');
+    document.body.className = 't-' + prefs.theme + (editing ? ' editing' : '') + (prefs.view === 'mouse' && !editing ? ' mousemode' : '') +
+      (SECURE && prefs.tilt !== 'off' && prefs.view !== 'mouse' ? ' tilting' : '');
     document.querySelector('meta[name=theme-color]').content = getComputedStyle(document.body).getPropertyValue('--bg').trim();
     stage.innerHTML = '';
     stage.style.opacity = prefs.opacity;
@@ -561,6 +625,7 @@
     ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(ev => el.addEventListener(ev, up));
   }
 
+  const fingerOn = {};   // stick id -> held by a finger right now
   function bindStick(el, c) {
     const knob = el.querySelector('.knob');
     let pid = null, cx = 0, cy = 0, r = 1;
@@ -573,14 +638,14 @@
     };
     el.addEventListener('pointerdown', (e) => {
       e.preventDefault(); if (pid !== null) return;
-      pid = e.pointerId; el.setPointerCapture?.(pid);
+      pid = e.pointerId; el.setPointerCapture?.(pid); fingerOn[c.id] = true;
       const b = el.getBoundingClientRect(); cx = b.left + b.width / 2; cy = b.top + b.height / 2; r = b.width / 2;
       el.classList.add('on'); buzz(); move(e);
     });
     el.addEventListener('pointermove', move);
     const end = (e) => {
       if (e.pointerId !== pid) return;
-      pid = null; el.classList.remove('on'); knob.style.transform = '';
+      pid = null; el.classList.remove('on'); knob.style.transform = ''; fingerOn[c.id] = false; tiltLast = null;
       sendLatest(c.id, { t: 's', id: c.id, x: 0, y: 0 });
     };
     ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(ev => el.addEventListener(ev, end));
@@ -706,6 +771,7 @@
     document.getElementById('opacity').value = prefs.opacity;
     document.getElementById('vibrate').checked = prefs.vibrate;
     nameInput.value = myName;
+    renderMotion();
     updateModeRow();
     loadLaptop();
   }
@@ -715,7 +781,7 @@
   document.getElementById('opacity').addEventListener('input', (e) => { prefs.opacity = +e.target.value; savePrefs(); render(); });
   document.getElementById('vibrate').addEventListener('change', (e) => { prefs.vibrate = e.target.checked; savePrefs(); });
   document.getElementById('openMenu').addEventListener('click', () => { fillMenu(); menu.classList.add('open'); });
-  document.getElementById('closeMenu').addEventListener('click', () => menu.classList.remove('open'));
+  document.getElementById('closeMenu').addEventListener('click', () => { menu.classList.remove('open'); recenter(); });
   document.getElementById('edit').addEventListener('click', () => { menu.classList.remove('open'); editing = true; selected = -1; render(); });
   document.getElementById('mirror').addEventListener('click', () => {
     controls.forEach(c => { c.x = 100 - c.x; if (c.dx) c.dx = -c.dx; });
@@ -745,6 +811,7 @@
     document.querySelectorAll('#keys .on').forEach(b => b.classList.remove('on'));
     send({ t: 'r' });
     render();
+    recenter();
   };
   viewBtn.addEventListener('click', () => setView(prefs.view === 'mouse' ? 'pad' : 'mouse'));
   viewBtn.textContent = prefs.view === 'mouse' ? '🎮 Pad' : '🖱 Mouse';
@@ -860,8 +927,145 @@
     if (keysRow.classList.contains('open')) kbd.focus();
   });
 
+  // ---------------------------------------------------------------- motion controls
+  // Tilt: turn the phone like a steering wheel (or tip it in any direction) to move the left
+  // stick. Air mouse: point and turn the phone to move the laptop's cursor.
+  // Phones only share motion sensors with secure (https) pages: see goSecure().
+  Object.entries({ tilt: 'off', tiltRange: 35, tiltFlipY: false, air: false, airSens: 1, airFlipX: false, airFlipY: false })
+    .forEach(([k, v]) => { if (prefs[k] == null) prefs[k] = v; });
+  let grav = null, g0 = null, listening = false, gotMotion = false, tiltLast = null, lastMotionAt = 0;
+  const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const motionWanted = () => prefs.tilt !== 'off' || prefs.air;
+
+  async function startMotion() {
+    if (!SECURE) return false;
+    if (!listening) { addEventListener('devicemotion', onMotion); listening = true; }
+    // Some browsers (iPhone, newer Chrome) only send motion after the page asks, from a tap.
+    try {
+      if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function')
+        return (await DeviceMotionEvent.requestPermission()) === 'granted';
+    } catch {}
+    return true;
+  }
+  function recenter() { g0 = grav ? { ...grav } : null; tiltLast = null; }
+  document.getElementById('centerBtn').addEventListener('click', () => { recenter(); buzz(); });
+
+  const clamp1 = v => Math.max(-1, Math.min(1, v));
+  const dead = (v, d = 0.06) => Math.abs(v) < d ? 0 : Math.sign(v) * (Math.abs(v) - d) / (1 - d);
+  function stickKnob(id, x, y) {
+    stage.querySelectorAll('.ctl.stick').forEach(el => {
+      const c = controls[+el.dataset.i];
+      if (c && c.id === id) { const r = el.offsetWidth / 2; el.querySelector('.knob').style.transform = `translate(${x * r * 0.6}px, ${y * r * 0.6}px)`; }
+    });
+  }
+
+  function onMotion(e) {
+    const a = e.accelerationIncludingGravity;
+    if (!a || a.x == null) return;
+    gotMotion = true;
+    const now = performance.now(), dt = Math.min(50, now - (lastMotionAt || now)) / 1000; lastMotionAt = now;
+    // smooth out hand shake
+    const g = { x: a.x, y: a.y, z: a.z };
+    grav = grav ? { x: grav.x + (g.x - grav.x) * 0.3, y: grav.y + (g.y - grav.y) * 0.3, z: grav.z + (g.z - grav.z) * 0.3 } : g;
+    if (!g0) g0 = { ...grav };
+    const inPad = prefs.view !== 'mouse' && !editing && !menu.classList.contains('open');
+
+    // --- tilt -> left stick
+    if (prefs.tilt !== 'off' && inPad && !fingerOn.L) {
+      // Turning the phone like a wheel = rotating the gravity direction around the screen's own axis.
+      const steer = Math.atan2(g0.x * grav.y - g0.y * grav.x, g0.x * grav.x + g0.y * grav.y) * 180 / Math.PI;
+      let x = clamp1(dead(steer / prefs.tiltRange)), y = 0;
+      if (prefs.tilt === 'stick') {
+        const lift = (v) => Math.asin(Math.max(-1, Math.min(1, v.z / (Math.hypot(v.x, v.y, v.z) || 1)))) * 180 / Math.PI;
+        y = clamp1(dead((lift(g0) - lift(grav)) / prefs.tiltRange)) * (prefs.tiltFlipY ? -1 : 1);
+      }
+      x = +x.toFixed(3); y = +y.toFixed(3);
+      if (!tiltLast || Math.abs(x - tiltLast.x) > 0.008 || Math.abs(y - tiltLast.y) > 0.008) {
+        tiltLast = { x, y };
+        sendLatest('L', { t: 's', id: 'L', x, y });
+        stickKnob('L', x, y);
+      }
+      const m = document.getElementById('tiltMeter'); if (m) m.firstElementChild.style.left = (50 + x * 48) + '%';
+    }
+
+    // --- air mouse: turn left/right and tip up/down to move the cursor
+    if (prefs.air && prefs.view === 'mouse' && e.rotationRate) {
+      const r = e.rotationRate;   // degrees per second: alpha = around z, beta = around x, gamma = around y
+      const len = Math.hypot(grav.x, grav.y, grav.z) || 1;
+      const sgn = isIOS ? -1 : 1;   // iPhones report the gravity direction the other way round
+      const up = { x: sgn * grav.x / len, y: sgn * grav.y / len, z: sgn * grav.z / len };
+      let yaw = (r.beta || 0) * up.x + (r.gamma || 0) * up.y + (r.alpha || 0) * up.z;   // turning around the room's vertical
+      let pitch = r.beta || 0;                                                            // tipping the top up or down
+      if (Math.abs(yaw) < 2) yaw = 0;
+      if (Math.abs(pitch) < 2) pitch = 0;
+      const k = 22 * prefs.airSens;   // cursor pixels per degree
+      accX += -yaw * dt * k * (prefs.airFlipX ? -1 : 1);
+      accY += -pitch * dt * k * (prefs.airFlipY ? -1 : 1);
+    }
+  }
+
+  function setTilt(mode) {
+    prefs.tilt = mode; savePrefs();
+    document.body.classList.toggle('tilting', mode !== 'off' && prefs.view !== 'mouse');
+    if (mode === 'off') { tiltLast = null; if (!fingerOn.L) { sendLatest('L', { t: 's', id: 'L', x: 0, y: 0 }); stickKnob('L', 0, 0); } }
+  }
+
+  // Settings section
+  function renderMotion() {
+    const box = document.getElementById('motionBox');
+    if (!SECURE) {
+      box.innerHTML = `
+        <div class="hint">Steer by <b>tilting your phone</b> like a wheel, or move the mouse by <b>pointing the phone</b>.
+        Phones only share their motion sensors with secure links, so this switches to one (your settings come with you).</div>
+        <div class="hint">The first time, your browser warns <b>“Your connection is not private”</b>. That's normal for a device on your own Wi-Fi:
+        tap <b>Advanced → Proceed</b> (iPhone: <b>Show Details → visit this website</b>).</div>
+        <div class="actions"><button id="goSecure" class="primary">🔒 Turn on motion controls</button></div>`;
+      box.querySelector('#goSecure').addEventListener('click', goSecure);
+      return;
+    }
+    const seg = (key, opts) => `<div class="seg">${opts.map(([v, t]) => `<button data-${key}="${v}" class="${String(prefs[key]) === String(v) ? 'cur' : ''}">${t}</button>`).join('')}</div>`;
+    box.innerHTML = `
+      <div class="hint"><b>Tilt</b> (game pad): moves the left stick.</div>
+      ${seg('tilt', [['off', 'Off'], ['steer', '🏎 Steer ↔'], ['stick', '✥ Tilt stick']])}
+      <div id="tiltMeter"><i></i></div>
+      <div class="row">Full turn at <input type="range" id="tiltRange" min="15" max="70" step="5" value="${prefs.tiltRange}"> <span id="tiltRangeV">${prefs.tiltRange}°</span></div>
+      <div class="row"><label><input type="checkbox" id="tiltFlipY" ${prefs.tiltFlipY ? 'checked' : ''}> Flip up/down (Tilt stick)</label></div>
+      <div class="hint">Hold the phone how you like and tap <b>⊙ Center</b> (top bar) to make that straight. A finger on the left stick takes over while it's down.</div>
+      <div class="hint" style="margin-top:12px"><b>Air mouse</b> (🖱 Mouse view): point and turn the phone to move the cursor. Tap the touchpad to click.</div>
+      <div class="row"><label><input type="checkbox" id="air" ${prefs.air ? 'checked' : ''}> Air mouse on</label></div>
+      <div class="row">Speed <input type="range" id="airSens" min="0.3" max="3" step="0.1" value="${prefs.airSens}"></div>
+      <div class="row"><label><input type="checkbox" id="airFlipX" ${prefs.airFlipX ? 'checked' : ''}> Flip left/right</label>
+        <label><input type="checkbox" id="airFlipY" ${prefs.airFlipY ? 'checked' : ''}> Flip up/down</label></div>
+      <div class="hint" id="motionNote"></div>
+      <div class="actions"><button id="goNormal">Use the normal link (no motion)</button></div>`;
+    const note = () => {
+      const n = box.querySelector('#motionNote'); if (!n) return;
+      n.innerHTML = motionWanted() && listening && !gotMotion ? '⚠️ No motion data yet. Move the phone a little; if nothing happens, this phone or browser doesn\'t share its motion sensors.' : '';
+    };
+    box.querySelectorAll('[data-tilt]').forEach(b => b.addEventListener('click', async () => {
+      setTilt(b.dataset.tilt);
+      if (b.dataset.tilt !== 'off') { await startMotion(); setTimeout(recenter, 150); }
+      renderMotion(); setTimeout(note, 1200);
+    }));
+    box.querySelector('#tiltRange').addEventListener('input', (e) => { prefs.tiltRange = +e.target.value; box.querySelector('#tiltRangeV').textContent = prefs.tiltRange + '°'; savePrefs(); });
+    ['tiltFlipY', 'airFlipX', 'airFlipY'].forEach(k => box.querySelector('#' + k).addEventListener('change', (e) => { prefs[k] = e.target.checked; savePrefs(); }));
+    box.querySelector('#air').addEventListener('change', async (e) => { prefs.air = e.target.checked; savePrefs(); if (prefs.air) await startMotion(); setTimeout(note, 1200); });
+    box.querySelector('#airSens').addEventListener('input', (e) => { prefs.airSens = +e.target.value; savePrefs(); });
+    box.querySelector('#goNormal').addEventListener('click', goNormal);
+    note();
+  }
+
+  // Start the sensors: right away on Android; on iPhone after the first tap (it must ask).
+  if (SECURE && motionWanted()) {
+    startMotion();
+    const kick = () => { startMotion(); removeEventListener('touchend', kick); removeEventListener('click', kick); };
+    addEventListener('touchend', kick); addEventListener('click', kick);
+  }
+
   document.addEventListener('contextmenu', e => e.preventDefault());
   render();
+  // Just switched to the secure link to use motion: open the settings at that section.
+  if (arrivedForMotion && myName) setTimeout(() => { fillMenu(); menu.classList.add('open'); document.getElementById('motionBox').scrollIntoView({ block: 'center' }); }, 300);
   if (myName) connect(); else openJoin('Join the game', 'Each phone becomes its own player (up to 4).');
 })();
 </script>
