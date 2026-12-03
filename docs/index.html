@@ -274,6 +274,24 @@
   @keyframes toastin { from { transform:translateX(120%) scale(.8); } }
   @keyframes toastout { to { transform:translateX(130%); opacity:0; } }
 
+  /* download-started screen */
+  #dl { position:fixed; inset:0; z-index:90; display:none; align-items:center; justify-content:center; padding:20px; background:rgba(4,3,10,.78); backdrop-filter:blur(6px); -webkit-backdrop-filter:blur(6px); }
+  #dl.show { display:flex; }
+  #dl .box { position:relative; width:min(520px,100%); background:#120f26; border:2px solid var(--g); border-radius:22px; padding:28px 26px 24px; box-shadow:0 0 60px rgba(62,207,142,.35); animation:pop .45s cubic-bezier(.2,1.6,.4,1); }
+  #dl h3 { font-family:var(--head); font-size:22px; margin:0 0 6px; text-transform:uppercase; }
+  #dl .muted { color:var(--dim); margin:0 0 18px; font-weight:500; }
+  #dl .prog { height:12px; border-radius:99px; background:rgba(255,255,255,.07); overflow:hidden; margin-bottom:22px; }
+  #dl .prog i { display:block; height:100%; width:40%; border-radius:99px; background:linear-gradient(90deg, var(--g), var(--c)); animation:indet 1.3s ease-in-out infinite; }
+  @keyframes indet { from { transform:translateX(-100%); } to { transform:translateX(250%); } }
+  #dl ol { margin:0 0 20px; padding-left:0; list-style:none; counter-reset:d; }
+  #dl li { counter-increment:d; display:flex; gap:12px; align-items:flex-start; margin-bottom:12px; font-weight:600; }
+  #dl li::before { content:counter(d); flex:none; width:26px; height:26px; border-radius:50%; background:var(--g); color:#04140c; font-family:var(--head); font-weight:900; font-size:13px; display:flex; align-items:center; justify-content:center; }
+  #dl li span { color:var(--dim); font-weight:500; display:block; font-size:16px; }
+  #dl .row { display:flex; gap:12px; flex-wrap:wrap; align-items:center; justify-content:space-between; }
+  #dl .x { position:absolute; top:12px; right:14px; background:none; border:0; color:var(--dim); font-size:26px; cursor:pointer; line-height:1; }
+  #dl .x:hover { color:#fff; }
+  #dl .btn { padding:12px 20px; font-size:14px; }
+
   #fxcanvas { position:fixed; inset:0; z-index:70; pointer-events:none; width:100%; height:100%; }
   body.rainbow { animation:rainbow 2s linear infinite; }
   @keyframes rainbow { to { filter:hue-rotate(360deg); } }
@@ -319,6 +337,24 @@
 <canvas id="fxcanvas" aria-hidden="true"></canvas>
 <div id="toasts" aria-live="polite"></div>
 
+<div id="dl" role="dialog" aria-modal="true" aria-labelledby="dlTitle">
+  <div class="box">
+    <button class="x" id="dlClose" aria-label="Close">×</button>
+    <h3 id="dlTitle">⬇ Your download is starting</h3>
+    <p class="muted">Erepad.exe is about 11 MB. Watch your browser's downloads (top right, or bottom of the window).</p>
+    <div class="prog"><i></i></div>
+    <ol>
+      <li><div>Open <b>Erepad.exe</b> when it finishes<span>If your browser asks, choose <kbd>Keep</kbd>: the app is new, so browsers double-check it.</span></div></li>
+      <li><div>Click <kbd>More info</kbd> → <kbd>Run anyway</kbd><span>Windows shows this for apps that aren't paid-signed.</span></div></li>
+      <li><div>Scan the QR code with your phone<span>It appears on your laptop by itself. Then play!</span></div></li>
+    </ol>
+    <div class="row">
+      <span class="muted" style="margin:0">Nothing happened? <a href="#" id="dlRetry" class="download-retry">Download again</a></span>
+      <button class="btn ghost" id="dlOk">Got it</button>
+    </div>
+  </div>
+</div>
+
 <div id="boot" aria-hidden="true">
   <div class="logo">EREPAD</div>
   <div class="bar"><i></i></div>
@@ -351,7 +387,7 @@
         <button class="btn ghost" id="launch"><span class="ico">▶</span> Launch Erepad</button>
       </div>
       <div class="callout" id="onPhone">📱 You're on a phone. Erepad installs on your <b>Windows PC</b>: open this page there to download it. Your phone just needs its browser.</div>
-      <div class="small"><b>FREE</b> · Windows 10 &amp; 11 · about 14 MB · phones: Android or iPhone, in the browser</div>
+      <div class="small"><b>FREE</b> · Windows 10 &amp; 11 · about 11 MB · phones: Android or iPhone, in the browser</div>
       <div class="callout" id="launchHint">Nothing opened? Download and install Erepad first, then try again.</div>
       <div class="callout" id="running">✅ Erepad is running on this computer. <a href="http://localhost:8000/host" target="_blank" rel="noopener">Open the QR code screen →</a></div>
     </div>
@@ -510,8 +546,15 @@
       burst(r.left + r.width / 2, r.top + r.height / 2, 140);
       addScore(1000, r.left + r.width / 2, r.top);
       achieve('🏆', 'ACHIEVEMENT UNLOCKED', 'Player 1 has entered the game');
+      $('#dlRetry').href = a.href;
+      setTimeout(() => $('#dl').classList.add('show'), 350);
     });
   });
+  const closeDl = () => $('#dl').classList.remove('show');
+  $('#dlClose').addEventListener('click', closeDl);
+  $('#dlOk').addEventListener('click', closeDl);
+  $('#dl').addEventListener('click', e => { if (e.target.id === 'dl') closeDl(); });
+  addEventListener('keydown', e => { if (e.key === 'Escape') closeDl(); });
   $$('.repo').forEach(a => a.href = configured ? `https://github.com/${REPO}` : '#');
 
   // ---- Launch button: opens the installed app through its erepad:// link ----

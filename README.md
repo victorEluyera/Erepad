@@ -37,6 +37,8 @@ python server.py
 ## Build the .exe
 
 ```powershell
-pip install pyinstaller
-python -m PyInstaller --onefile --name Erepad --icon assets/icon.ico --hidden-import installer --add-data "static;static" --collect-all vgamepad --collect-all segno --collect-submodules websockets server.py
+pip install pyinstaller -r requirements.txt
+.\build.bat
 ```
+
+This makes `dist\Erepad.exe` (about 11 MB).
