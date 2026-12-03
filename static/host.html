@@ -1,0 +1,110 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="/icon.png">
+<title>Erepad · Laptop</title>
+<style>
+  :root { --bg:#111318; --panel:#1b1e26; --edge:#2a2f3a; --text:#e8eaf0; --dim:#8a90a0; --ok:#3ecf8e; --bad:#ef5b5b; --warn:#f2c94c; }
+  * { box-sizing:border-box; }
+  body { margin:0; min-height:100vh; background:var(--bg); color:var(--text); font-family:system-ui, sans-serif; display:flex; align-items:center; justify-content:center; padding:24px; }
+  .wrap { display:grid; grid-template-columns:auto 1fr; gap:28px; max-width:980px; width:100%; }
+  @media (max-width: 760px) { .wrap { grid-template-columns:1fr; } }
+  .card { background:var(--panel); border:1px solid var(--edge); border-radius:18px; padding:22px; }
+  h1 { margin:0 0 4px; font-size:22px; }
+  h2 { margin:0 0 12px; font-size:15px; color:var(--dim); font-weight:600; }
+  .qr { background:#fff; border-radius:14px; padding:10px; width:300px; height:300px; display:flex; align-items:center; justify-content:center; }
+  .qr svg { width:100%; height:100%; }
+  .url { font-size:20px; font-weight:700; margin:14px 0 4px; letter-spacing:.3px; user-select:all; }
+  .muted { color:var(--dim); font-size:14px; line-height:1.5; }
+  .net { display:flex; gap:10px; flex-wrap:wrap; margin:14px 0 18px; }
+  .chip { background:var(--bg); border:1px solid var(--edge); border-radius:999px; padding:6px 12px; font-size:13px; }
+  .chip b { color:var(--text); }
+  .players { display:grid; grid-template-columns:repeat(2, 1fr); gap:12px; }
+  .p { border:2px solid var(--edge); border-radius:14px; padding:14px; min-height:96px; position:relative; background:var(--bg); }
+  .p.empty { border-style:dashed; color:var(--dim); display:flex; align-items:center; justify-content:center; font-size:14px; }
+  .p .num { font-size:12px; font-weight:800; letter-spacing:1px; }
+  .p .name { font-size:20px; font-weight:700; margin:4px 0; }
+  .p .meta { font-size:13px; color:var(--dim); }
+  .p button { position:absolute; right:10px; top:10px; background:none; border:1px solid var(--edge); color:var(--dim); border-radius:8px; padding:4px 8px; cursor:pointer; }
+  .p button:hover { color:var(--bad); border-color:var(--bad); }
+  .dot { display:inline-block; width:8px; height:8px; border-radius:50%; margin-right:6px; vertical-align:middle; }
+  .steps { margin:16px 0 0; padding-left:18px; }
+  .steps li { margin:4px 0; }
+  #down { display:none; color:var(--bad); margin-top:10px; font-weight:600; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="card">
+    <h1>Scan to play</h1>
+    <div class="muted">Point your phone camera at this code.</div>
+    <div style="height:14px"></div>
+    <div class="qr" id="qr">…</div>
+    <div class="url" id="url"></div>
+    <div class="muted">or type this address in the phone's browser</div>
+    <div class="muted" id="alts" style="margin-top:10px"></div>
+    <div id="down">Erepad stopped on this laptop. Start it again with start.bat.</div>
+  </div>
+
+  <div class="card">
+    <h1 id="host">Erepad</h1>
+    <div class="net" id="net"></div>
+    <h2 id="ptitle">Players</h2>
+    <div class="players" id="players"></div>
+    <ol class="steps muted">
+      <li>Every phone must be on the same Wi-Fi as this laptop<span id="ssidHint"></span>.</li>
+      <li>Each phone that joins becomes the next player (up to 4) with its own controller.</li>
+      <li>If a phone drops, it keeps its player spot for 60 seconds so it comes back as the same player.</li>
+    </ol>
+  </div>
+</div>
+
+<script>
+  const $ = (id) => document.getElementById(id);
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  fetch('/qr.svg').then(r => r.ok ? r.text() : Promise.reject()).then(svg => $('qr').innerHTML = svg).catch(() => $('qr').textContent = 'QR code unavailable');
+
+  const pingColor = (ms) => ms == null ? 'var(--dim)' : ms < 40 ? 'var(--ok)' : ms < 100 ? 'var(--warn)' : 'var(--bad)';
+
+  async function tick() {
+    let d;
+    try { d = await (await fetch('/info', { cache: 'no-store' })).json(); $('down').style.display = 'none'; }
+    catch { $('down').style.display = 'block'; return; }
+    $('url').textContent = d.url;
+    const alts = (d.addrs || []).filter(a => a.via !== 'Virtual (ignore)' && !d.url.includes('//' + a.ip + ':'));
+    $('alts').innerHTML = alts.length
+      ? 'Other ways in (phones switch to these by themselves if Wi-Fi drops):<br>' + alts.map(a => `<b style="color:var(--text)">${esc(a.via)}</b> http://${esc(a.ip)}:8000`).join('<br>')
+      : '';
+    $('host').textContent = 'Erepad on ' + d.name;
+    $('ssidHint').textContent = d.ssid ? ` (“${d.ssid}”)` : '';
+    $('net').innerHTML =
+      (d.ssid ? `<span class="chip">Wi-Fi <b>${esc(d.ssid)}</b>${d.signal ? ' · ' + esc(d.signal) : ''}${d.band ? ' · ' + esc(d.band) : ''}</span>`
+              : `<span class="chip">Not on Wi-Fi (cable or hotspot)</span>`) +
+      `<span class="chip">${d.mode === 'xbox' ? 'Xbox controllers' : 'Keyboard + mouse'}</span>`;
+    $('ptitle').textContent = `Players ${d.players.length}/${d.max}`;
+    const bySlot = Object.fromEntries(d.players.map(p => [p.slot, p]));
+    let html = '';
+    for (let s = 1; s <= d.max; s++) {
+      const p = bySlot[s];
+      if (!p) { html += `<div class="p empty">P${s} · waiting for a phone</div>`; continue; }
+      html += `<div class="p" style="border-color:${p.color}">
+        <div class="num" style="color:${p.color}">PLAYER ${s}</div>
+        <div class="name">${esc(p.name)}</div>
+        <div class="meta"><span class="dot" style="background:${p.online ? pingColor(p.ping) : 'var(--bad)'}"></span>${
+          p.online ? (p.ping != null ? p.ping + ' ms' : 'connected') : 'dropped – seat kept'} · ${esc(p.addr)}</div>
+        <button data-kick="${s}" title="Remove this player">✕</button>
+      </div>`;
+    }
+    $('players').innerHTML = html;
+  }
+  $('players').addEventListener('click', (e) => {
+    const s = e.target.dataset.kick;
+    if (s && confirm(`Remove player ${s}?`)) fetch('/kick?slot=' + s, { method: 'POST' }).then(tick);
+  });
+  tick();
+  setInterval(tick, 1000);
+</script>
+</body>
+</html>

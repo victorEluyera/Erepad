@@ -1,0 +1,744 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Erepad: your phone is the controller</title>
+<meta name="description" content="Free Windows app that turns your phone into a game controller, wireless mouse and keyboard. Up to 4 players. No phone app needed.">
+<meta property="og:title" content="Erepad: your phone is the controller">
+<meta property="og:description" content="Turn your phone into an Xbox controller, mouse and keyboard for your PC. Up to 4 players. Free.">
+<meta property="og:image" content="icon.png">
+<meta name="theme-color" content="#07060f">
+<link rel="icon" href="icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Orbitron:wght@600;800;900&family=Press+Start+2P&family=Rajdhani:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg:#07060f; --panel:rgba(20,18,40,.72); --edge:rgba(120,110,255,.22); --text:#f1f0ff; --dim:#a3a0c4;
+    --g:#3ecf8e; --c:#22e4ff; --m:#ff2bd6; --b:#4c8dff; --r:#ff5470; --y:#ffd23f; --v:#8b5cff;
+    --pix:"Press Start 2P", monospace; --head:"Orbitron", system-ui, sans-serif; --body:"Rajdhani", system-ui, "Segoe UI", sans-serif;
+  }
+  * { box-sizing:border-box; }
+  html { scroll-behavior:smooth; }
+  html, body { overflow-x:hidden; }
+  body { margin:0; background:var(--bg); color:var(--text); font-family:var(--body); font-size:18px; line-height:1.5; }
+  a { color:var(--c); }
+  ::selection { background:var(--m); color:#fff; }
+  .wrap { max-width:1140px; margin:0 auto; padding:0 22px; position:relative; }
+
+  /* ===== background layers ===== */
+  #bg { position:fixed; inset:0; z-index:-3; width:100%; height:100%; }
+  .grid-floor { position:fixed; left:-50%; right:-50%; bottom:-10vh; height:55vh; z-index:-2; pointer-events:none;
+    background:
+      linear-gradient(transparent 0 calc(100% - 2px), rgba(255,43,214,.55) 0) 0 0/100% 60px,
+      linear-gradient(90deg, transparent 0 calc(100% - 2px), rgba(34,228,255,.45) 0) 0 0/60px 100%;
+    transform:perspective(320px) rotateX(62deg); transform-origin:50% 0;
+    mask-image:linear-gradient(to bottom, transparent, #000 30%, #000);
+    -webkit-mask-image:linear-gradient(to bottom, transparent, #000 30%, #000);
+    animation:gridmove 1.6s linear infinite; opacity:.55; }
+  @keyframes gridmove { to { background-position:0 60px, 0 0; } }
+  .sun { position:fixed; left:50%; bottom:32vh; width:46vmin; height:46vmin; margin-left:-23vmin; z-index:-2; border-radius:50%; pointer-events:none; opacity:.35;
+    background:linear-gradient(to bottom, var(--y), var(--m) 70%);
+    mask-image:repeating-linear-gradient(to bottom, #000 0 18px, transparent 18px 24px);
+    -webkit-mask-image:repeating-linear-gradient(to bottom, #000 0 18px, transparent 18px 24px);
+    filter:blur(.5px) drop-shadow(0 0 40px var(--m)); }
+  .scan { position:fixed; inset:0; z-index:50; pointer-events:none;
+    background:repeating-linear-gradient(to bottom, rgba(255,255,255,.025) 0 1px, transparent 1px 3px); mix-blend-mode:overlay; }
+  .vignette { position:fixed; inset:0; z-index:-1; pointer-events:none; background:radial-gradient(ellipse at center, transparent 40%, rgba(0,0,0,.65)); }
+  .floaty { position:fixed; z-index:-1; pointer-events:none; font-family:var(--head); font-weight:900; opacity:.18; animation:drift linear infinite; }
+  @keyframes drift { from { transform:translateY(110vh) rotate(0); } to { transform:translateY(-20vh) rotate(360deg); } }
+  #cursorGlow { position:fixed; width:380px; height:380px; border-radius:50%; pointer-events:none; z-index:-1; left:0; top:0;
+    background:radial-gradient(circle, rgba(139,92,255,.22), transparent 65%); transform:translate(-50%,-50%); transition:opacity .3s; }
+
+  /* ===== boot screen ===== */
+  #boot { position:fixed; inset:0; z-index:100; background:#000; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:22px;
+    font-family:var(--pix); color:var(--g); transition:opacity .5s, visibility .5s; }
+  #boot.gone { opacity:0; visibility:hidden; }
+  #boot .logo { font-family:var(--head); font-weight:900; font-size:clamp(40px,9vw,90px); color:#fff; letter-spacing:6px; animation:bootpop .6s cubic-bezier(.2,1.6,.4,1); text-shadow:0 0 20px var(--m), 0 0 40px var(--c); }
+  @keyframes bootpop { from { transform:scale(.2); opacity:0; } }
+  #boot .bar { width:min(320px,70vw); height:16px; border:3px solid var(--g); padding:2px; }
+  #boot .bar i { display:block; height:100%; width:0; background:repeating-linear-gradient(90deg, var(--g) 0 10px, transparent 10px 13px); animation:load 1s steps(20) forwards; }
+  @keyframes load { to { width:100%; } }
+  #boot small { font-size:10px; color:var(--dim); animation:blink 1s steps(2) infinite; }
+
+  /* ===== nav ===== */
+  nav { position:sticky; top:0; z-index:40; backdrop-filter:blur(14px); -webkit-backdrop-filter:blur(14px); background:rgba(7,6,15,.55); border-bottom:1px solid rgba(139,92,255,.18); }
+  nav .wrap { display:flex; align-items:center; justify-content:space-between; padding:12px 22px; }
+  .brand { display:flex; align-items:center; gap:10px; font-family:var(--head); font-weight:900; font-size:20px; color:var(--text); text-decoration:none; letter-spacing:2px; }
+  .brand img { width:36px; height:36px; border-radius:10px; animation:wobble 4s ease-in-out infinite; box-shadow:0 0 18px rgba(62,207,142,.5); }
+  @keyframes wobble { 0%,100% { transform:rotate(0); } 10% { transform:rotate(-12deg) scale(1.1); } 20% { transform:rotate(10deg); } 30% { transform:rotate(0); } }
+  nav .links { display:flex; align-items:center; gap:22px; }
+  nav .links a { color:var(--dim); text-decoration:none; font-weight:700; font-size:16px; text-transform:uppercase; letter-spacing:1px; position:relative; }
+  nav .links a::after { content:""; position:absolute; left:0; right:100%; bottom:-4px; height:2px; background:var(--c); transition:right .25s; box-shadow:0 0 8px var(--c); }
+  nav .links a:hover { color:var(--text); }
+  nav .links a:hover::after { right:0; }
+  .hud { font-family:var(--pix); font-size:10px; color:var(--y); text-shadow:0 0 8px rgba(255,210,63,.6); display:flex; gap:16px; }
+  .hud b { color:#fff; font-weight:400; }
+  .hearts { color:var(--r); letter-spacing:2px; }
+  @media (max-width: 900px) { nav .links a { display:none; } }
+  @media (max-width: 520px) { .hud .hi { display:none; } }
+
+  /* ===== hero ===== */
+  .hero { display:grid; grid-template-columns:1.05fr 1fr; gap:40px; align-items:center; padding:60px 0 80px; min-height:calc(100vh - 62px); }
+  @media (max-width: 900px) { .hero { grid-template-columns:1fr; padding-top:34px; min-height:0; } }
+  .press { font-family:var(--pix); font-size:12px; color:var(--g); letter-spacing:2px; margin-bottom:18px; display:inline-flex; gap:10px; align-items:center; }
+  .press .dot { width:10px; height:10px; background:var(--g); box-shadow:0 0 12px var(--g); animation:blink 1s steps(2) infinite; }
+  @keyframes blink { 50% { opacity:0; } }
+  h1 { font-family:var(--head); font-weight:900; font-size:clamp(40px, 6.2vw, 76px); line-height:1; margin:0 0 20px; letter-spacing:-1px; text-transform:uppercase; }
+  h1 .line { display:block; overflow:hidden; }
+  h1 .line span { display:inline-block; animation:rise .9s cubic-bezier(.2,1.2,.3,1) both; }
+  h1 .line:nth-child(2) span { animation-delay:.12s; }
+  h1 .line:nth-child(3) span { animation-delay:.24s; }
+  @keyframes rise { from { transform:translateY(110%) skewY(8deg); } }
+  .glitch { position:relative; color:transparent; background:linear-gradient(90deg, var(--c), var(--g), var(--y), var(--m), var(--c)); background-size:300% 100%;
+    -webkit-background-clip:text; background-clip:text; animation:rise .9s cubic-bezier(.2,1.2,.3,1) .24s both, hue 6s linear infinite; filter:drop-shadow(0 0 18px rgba(34,228,255,.45)); }
+  @keyframes hue { to { background-position:300% 0; } }
+  .glitch::before, .glitch::after { content:attr(data-t); position:absolute; left:0; top:0; -webkit-background-clip:text; background-clip:text; }
+  .glitch::before { color:var(--m); animation:g1 3.2s infinite steps(1); clip-path:inset(0 0 60% 0); }
+  .glitch::after { color:var(--c); animation:g2 2.7s infinite steps(1); clip-path:inset(55% 0 0 0); }
+  @keyframes g1 { 0%,90%,100% { transform:none; opacity:0; } 91% { transform:translate(-5px,-2px); opacity:.9; } 94% { transform:translate(4px,1px); opacity:.9; } 97% { transform:translate(-2px,0); opacity:.9; } }
+  @keyframes g2 { 0%,85%,100% { transform:none; opacity:0; } 86% { transform:translate(5px,2px); opacity:.9; } 90% { transform:translate(-4px,-1px); opacity:.9; } }
+  .lead { font-size:21px; color:var(--dim); margin:0 0 30px; max-width:540px; font-weight:500; min-height:3em; }
+  .lead .caret { display:inline-block; width:10px; height:1em; background:var(--c); vertical-align:-2px; margin-left:2px; animation:blink .8s steps(2) infinite; }
+  .cta { display:flex; gap:14px; flex-wrap:wrap; align-items:center; }
+  .btn { position:relative; display:inline-flex; align-items:center; gap:10px; padding:17px 28px; border-radius:14px; font-family:var(--head); font-weight:800; font-size:16px; letter-spacing:1px; text-transform:uppercase;
+    text-decoration:none; border:2px solid transparent; cursor:pointer; overflow:hidden; transition:transform .15s, box-shadow .2s; -webkit-tap-highlight-color:transparent; }
+  .btn:active { transform:translateY(3px) scale(.97); }
+  .btn.primary { background:linear-gradient(135deg, var(--g), #19b8a0); color:#04140c; box-shadow:0 6px 0 #0d6e50, 0 0 30px rgba(62,207,142,.55); animation:pulse 2.2s ease-in-out infinite; }
+  .btn.primary:hover { box-shadow:0 6px 0 #0d6e50, 0 0 50px rgba(62,207,142,.9); transform:translateY(-2px); }
+  .btn.primary:active { box-shadow:0 2px 0 #0d6e50, 0 0 30px rgba(62,207,142,.6); }
+  @keyframes pulse { 50% { box-shadow:0 6px 0 #0d6e50, 0 0 55px rgba(62,207,142,.85); } }
+  .btn.primary::after { content:""; position:absolute; top:-50%; bottom:-50%; width:40px; left:-60px; background:rgba(255,255,255,.55); transform:skewX(-25deg); animation:shine 3s ease-in-out infinite; }
+  @keyframes shine { 0%,60% { left:-60px; } 100% { left:120%; } }
+  .btn.ghost { background:rgba(139,92,255,.08); color:var(--text); border-color:var(--v); box-shadow:0 0 18px rgba(139,92,255,.3) inset; }
+  .btn.ghost:hover { border-color:var(--m); box-shadow:0 0 24px rgba(255,43,214,.5), 0 0 18px rgba(255,43,214,.3) inset; transform:translateY(-2px); }
+  .btn .ico { font-size:20px; display:inline-block; }
+  .btn.primary:hover .ico { animation:bounce .5s infinite alternate; }
+  @keyframes bounce { to { transform:translateY(4px); } }
+  .ripple { position:absolute; border-radius:50%; background:rgba(255,255,255,.6); transform:scale(0); animation:rip .6s ease-out forwards; pointer-events:none; }
+  @keyframes rip { to { transform:scale(4); opacity:0; } }
+  .small { color:var(--dim); font-size:15px; margin-top:16px; font-weight:600; }
+  .small b { color:var(--g); }
+  .callout { display:none; margin-top:18px; padding:13px 16px; border-radius:12px; font-size:16px; font-weight:600; animation:pop .4s cubic-bezier(.2,1.6,.4,1); }
+  @keyframes pop { from { transform:scale(.8); opacity:0; } }
+  #running { background:rgba(62,207,142,.1); border:1px solid rgba(62,207,142,.5); box-shadow:0 0 20px rgba(62,207,142,.2); }
+  #running.show { display:block; }
+  #onPhone { background:rgba(255,210,63,.1); border:1px solid rgba(255,210,63,.5); }
+  body.phone #onPhone { display:block; }
+  body.phone #launch { display:none; }
+  #launchHint { color:var(--y); background:rgba(255,210,63,.08); border:1px dashed rgba(255,210,63,.5); }
+
+  /* ===== phone mock-up ===== */
+  .stage { position:relative; display:flex; justify-content:center; padding:30px 0 50px; perspective:1200px; }
+  .phonewrap { width:min(100%, 540px); animation:hover 5s ease-in-out infinite; transform-style:preserve-3d; }
+  @keyframes hover { 0%,100% { transform:translateY(0) rotateX(8deg) rotateY(-14deg) rotateZ(-3deg); } 50% { transform:translateY(-16px) rotateX(4deg) rotateY(-8deg) rotateZ(-1deg); } }
+  .phone { position:relative; width:100%; aspect-ratio:2.1/1; background:#05060a; border-radius:42px; padding:14px; }
+  .phone::before { content:""; position:absolute; inset:-3px; border-radius:45px; z-index:-1; background:conic-gradient(from var(--a,0deg), var(--c), var(--m), var(--y), var(--g), var(--c)); animation:spin 4s linear infinite; filter:blur(0); }
+  .phone::after { content:""; position:absolute; inset:-3px; border-radius:45px; z-index:-2; background:inherit; }
+  .phoneglow { position:absolute; inset:10%; z-index:-3; background:conic-gradient(var(--c), var(--m), var(--y), var(--g), var(--c)); filter:blur(60px); opacity:.55; border-radius:50%; animation:spinr 8s linear infinite; }
+  @property --a { syntax:'<angle>'; inherits:false; initial-value:0deg; }
+  @keyframes spin { to { --a:360deg; } }
+  @keyframes spinr { to { transform:rotate(360deg); } }
+  .screen { position:relative; width:100%; height:100%; border-radius:30px; background:radial-gradient(ellipse at 50% 120%, #1c1640, #0d0c18 70%); overflow:hidden; }
+  .screen::after { content:""; position:absolute; inset:0; background:linear-gradient(115deg, transparent 40%, rgba(255,255,255,.07) 50%, transparent 60%); background-size:250% 100%; animation:glare 5s ease-in-out infinite; pointer-events:none; }
+  @keyframes glare { 0%,100% { background-position:100% 0; } 50% { background-position:0 0; } }
+  .m { position:absolute; transform:translate(-50%,-50%); border:2px solid #2d2a48; background:#18162a; display:flex; align-items:center; justify-content:center; font-family:var(--head); font-weight:900; font-size:13px; color:#e8eaf0; transition:transform .08s, background .08s, box-shadow .08s; }
+  .m.c { border-radius:50%; }
+  .m.p { border-radius:10px; font-size:10px; }
+  .m.on { transform:translate(-50%,-50%) scale(.84); background:var(--col,#fff); color:#000; box-shadow:0 0 22px var(--col,#fff), 0 0 6px var(--col,#fff) inset; border-color:transparent; }
+  .stick .nub { position:absolute; left:50%; top:50%; width:46%; height:46%; margin:-23% 0 0 -23%; border-radius:50%; background:radial-gradient(circle at 35% 35%, #5a5480, #2b2846); box-shadow:0 4px 10px rgba(0,0,0,.5); transition:transform .18s ease-out; }
+  .badge { position:absolute; left:50%; top:9%; transform:translateX(-50%); background:var(--g); color:#000; font-family:var(--pix); font-size:7px; padding:5px 9px; border-radius:99px; box-shadow:0 0 14px var(--g); }
+  .combo { position:absolute; left:50%; top:30%; transform:translateX(-50%); font-family:var(--pix); font-size:9px; color:var(--y); text-shadow:0 0 10px var(--y); white-space:nowrap; }
+  .combo .hit { display:inline-block; animation:hit .35s cubic-bezier(.2,1.8,.4,1); }
+  @keyframes hit { from { transform:scale(2.2); opacity:0; } }
+  .fx { position:absolute; pointer-events:none; font-family:var(--pix); font-size:9px; transform:translate(-50%,-50%); animation:fxup .8s ease-out forwards; text-shadow:0 0 8px currentColor; }
+  @keyframes fxup { to { transform:translate(-50%,-260%); opacity:0; } }
+  .laptopcard { position:absolute; right:0; bottom:0; background:#fff; border-radius:14px; padding:10px; width:124px; box-shadow:0 14px 40px rgba(0,0,0,.6), 0 0 30px rgba(34,228,255,.35); text-align:center; color:#111; font-family:var(--pix); font-size:7px; line-height:1.6; animation:cardfloat 4s ease-in-out infinite; }
+  @keyframes cardfloat { 0%,100% { transform:rotate(6deg) translateY(0); } 50% { transform:rotate(2deg) translateY(-10px); } }
+  .qr { position:relative; width:100px; height:100px; margin:0 auto 6px; overflow:hidden; image-rendering:pixelated; }
+  .qr canvas { width:100%; height:100%; display:block; }
+  .qr::after { content:""; position:absolute; left:0; right:0; height:3px; background:var(--g); box-shadow:0 0 12px 3px var(--g); animation:scanline 1.8s ease-in-out infinite alternate; }
+  @keyframes scanline { from { top:0; } to { top:calc(100% - 3px); } }
+  .player-dots { position:absolute; left:6px; top:2px; display:flex; gap:6px; }
+  .pdot { font-family:var(--pix); font-size:8px; padding:6px 8px; border-radius:8px; color:#000; animation:pdot 3s ease-in-out infinite; }
+  .pdot:nth-child(1) { background:var(--g); }
+  .pdot:nth-child(2) { background:var(--b); animation-delay:.4s; }
+  .pdot:nth-child(3) { background:var(--r); animation-delay:.8s; }
+  .pdot:nth-child(4) { background:var(--y); animation-delay:1.2s; }
+  @keyframes pdot { 0%,100% { transform:translateY(0); } 50% { transform:translateY(-8px); } }
+
+  /* ===== ticker ===== */
+  .ticker { overflow:hidden; border-block:2px solid var(--v); background:linear-gradient(90deg, rgba(255,43,214,.12), rgba(34,228,255,.12)); padding:14px 0; transform:rotate(-1.5deg); margin:10px -20px; box-shadow:0 0 30px rgba(139,92,255,.3); }
+  .ticker .track { display:flex; gap:48px; width:max-content; animation:tick 30s linear infinite; font-family:var(--head); font-weight:800; font-size:20px; letter-spacing:2px; text-transform:uppercase; white-space:nowrap; }
+  .ticker .track span:nth-child(3n+1) { color:var(--c); }
+  .ticker .track span:nth-child(3n+2) { color:var(--m); }
+  .ticker .track span:nth-child(3n) { color:var(--y); }
+  @keyframes tick { to { transform:translateX(-50%); } }
+
+  /* ===== sections ===== */
+  section { padding:90px 0; position:relative; }
+  .tag { font-family:var(--pix); font-size:11px; color:var(--m); letter-spacing:2px; margin-bottom:14px; display:inline-block; text-shadow:0 0 10px rgba(255,43,214,.6); }
+  h2 { font-family:var(--head); font-weight:900; font-size:clamp(28px, 4vw, 44px); margin:0 0 10px; letter-spacing:-.5px; text-transform:uppercase; line-height:1.1; }
+  h2 em { font-style:normal; color:var(--c); text-shadow:0 0 20px rgba(34,228,255,.5); }
+  .sub { color:var(--dim); margin:0 0 40px; font-size:19px; font-weight:500; }
+
+  /* stats */
+  .stats { display:grid; grid-template-columns:repeat(4,1fr); gap:16px; }
+  @media (max-width: 760px) { .stats { grid-template-columns:repeat(2,1fr); } }
+  .stat { text-align:center; padding:26px 10px; border-radius:18px; background:var(--panel); border:1px solid var(--edge); position:relative; overflow:hidden; }
+  .stat .num { font-family:var(--head); font-weight:900; font-size:clamp(36px,5vw,54px); line-height:1; background:linear-gradient(180deg,#fff,var(--c)); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .stat .lbl { font-family:var(--pix); font-size:9px; color:var(--dim); margin-top:12px; letter-spacing:1px; line-height:1.6; }
+  .stat::before { content:""; position:absolute; inset:0; background:linear-gradient(120deg, transparent 30%, rgba(34,228,255,.15), transparent 70%); transform:translateX(-100%); transition:transform .6s; }
+  .stat:hover::before { transform:translateX(100%); }
+
+  /* levels */
+  .levels { display:grid; grid-template-columns:repeat(3, 1fr); gap:22px; position:relative; }
+  @media (max-width: 800px) { .levels { grid-template-columns:1fr; } }
+  .xpbar { height:14px; border-radius:99px; background:rgba(255,255,255,.06); border:1px solid var(--edge); margin:0 0 30px; overflow:hidden; position:relative; }
+  .xpbar i { position:absolute; inset:0 auto 0 0; width:0; background:linear-gradient(90deg, var(--g), var(--c), var(--m)); box-shadow:0 0 16px var(--c); transition:width 1.8s cubic-bezier(.3,1,.3,1); }
+  .xpbar span { position:absolute; right:10px; top:50%; transform:translateY(-50%); font-family:var(--pix); font-size:7px; color:#fff; }
+  .level { position:relative; background:var(--panel); border:1px solid var(--edge); border-radius:20px; padding:26px; backdrop-filter:blur(8px); }
+  .level .lv { font-family:var(--pix); font-size:10px; color:var(--y); margin-bottom:16px; display:flex; justify-content:space-between; align-items:center; }
+  .level .lv .stars { color:var(--y); letter-spacing:3px; }
+  .level .big { font-size:46px; display:inline-block; margin-bottom:10px; animation:bob 2.4s ease-in-out infinite; }
+  .level:nth-child(2) .big { animation-delay:.3s; }
+  .level:nth-child(3) .big { animation-delay:.6s; }
+  @keyframes bob { 50% { transform:translateY(-8px) rotate(-6deg); } }
+  .level h3 { font-family:var(--head); margin:0 0 8px; font-size:20px; text-transform:uppercase; }
+  .level p { margin:0; color:var(--dim); font-weight:500; }
+  .level .clear { position:absolute; top:16px; right:-8px; font-family:var(--pix); font-size:8px; background:var(--g); color:#000; padding:6px 10px; transform:rotate(8deg) scale(0); transition:transform .4s cubic-bezier(.2,1.8,.4,1) .9s; box-shadow:0 0 14px var(--g); }
+  .level.in .clear { transform:rotate(8deg) scale(1); }
+
+  /* feature cards (tilt) */
+  .grid { display:grid; grid-template-columns:repeat(3, 1fr); gap:18px; }
+  @media (max-width: 900px) { .grid { grid-template-columns:repeat(2, 1fr); } }
+  @media (max-width: 580px) { .grid { grid-template-columns:1fr; } }
+  .feat { position:relative; background:var(--panel); border-radius:20px; padding:26px 22px; transform-style:preserve-3d; transition:transform .15s ease-out; isolation:isolate; }
+  .feat::before { content:""; position:absolute; inset:0; border-radius:20px; padding:1.5px; z-index:-1;
+    background:conic-gradient(from var(--a,0deg), transparent 0 60%, var(--fc,var(--c)) 80%, transparent 100%); animation:spin 4s linear infinite;
+    -webkit-mask:linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0); -webkit-mask-composite:xor; mask:linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0); }
+  .feat::after { content:""; position:absolute; inset:0; border-radius:20px; z-index:-1; border:1px solid var(--edge); }
+  .feat .shine { position:absolute; inset:0; border-radius:20px; pointer-events:none; background:radial-gradient(circle at var(--mx,50%) var(--my,50%), rgba(255,255,255,.14), transparent 45%); opacity:0; transition:opacity .2s; }
+  .feat:hover .shine { opacity:1; }
+  .feat .ic { font-size:34px; width:60px; height:60px; border-radius:16px; display:flex; align-items:center; justify-content:center; background:rgba(255,255,255,.05); border:1px solid var(--edge); transform:translateZ(30px); transition:transform .3s; }
+  .feat:hover .ic { transform:translateZ(40px) rotate(-10deg) scale(1.15); }
+  .feat h3 { font-family:var(--head); margin:16px 0 6px; font-size:17px; text-transform:uppercase; transform:translateZ(20px); }
+  .feat p { margin:0; color:var(--dim); font-size:17px; font-weight:500; transform:translateZ(10px); }
+  .feat .pw { position:absolute; top:18px; right:18px; font-family:var(--pix); font-size:7px; color:var(--fc,var(--c)); border:1px solid currentColor; padding:4px 6px; border-radius:4px; }
+
+  /* help */
+  .notes { display:grid; grid-template-columns:1fr 1fr; gap:18px; }
+  @media (max-width: 760px) { .notes { grid-template-columns:1fr; } }
+  .note { background:var(--panel); border:1px solid var(--edge); border-radius:18px; padding:22px; position:relative; overflow:hidden; transition:transform .2s, border-color .2s; }
+  .note:hover { transform:translateY(-4px); border-color:var(--y); }
+  .note .n { position:absolute; right:14px; bottom:-18px; font-family:var(--head); font-weight:900; font-size:90px; color:rgba(255,255,255,.04); }
+  .note h3 { font-family:var(--head); margin:0 0 8px; font-size:17px; text-transform:uppercase; }
+  .note p { margin:0; color:var(--dim); font-size:17px; font-weight:500; }
+  .note .tip { font-family:var(--pix); font-size:8px; color:var(--y); margin-bottom:10px; display:block; }
+  kbd { background:#1e1b33; border:1px solid #3b3660; border-bottom-width:3px; border-radius:6px; padding:1px 7px; font-size:15px; color:var(--text); font-family:var(--body); font-weight:700; }
+
+  details { background:var(--panel); border:1px solid var(--edge); border-radius:16px; padding:0; margin-bottom:12px; overflow:hidden; transition:border-color .2s, box-shadow .2s; }
+  details[open] { border-color:var(--c); box-shadow:0 0 24px rgba(34,228,255,.18); }
+  summary { cursor:pointer; font-family:var(--head); font-weight:800; font-size:16px; padding:18px 22px; list-style:none; display:flex; align-items:center; gap:14px; text-transform:uppercase; }
+  summary::-webkit-details-marker { display:none; }
+  summary::before { content:"▶"; color:var(--m); font-size:12px; transition:transform .25s; text-shadow:0 0 8px var(--m); }
+  details[open] summary::before { transform:rotate(90deg); }
+  summary:hover { color:var(--c); }
+  details p { color:var(--dim); margin:0; padding:0 22px 20px 48px; font-weight:500; animation:slide .35s ease-out; }
+  @keyframes slide { from { opacity:0; transform:translateY(-8px); } }
+
+  /* final */
+  .final { text-align:center; padding:120px 0; }
+  .final h2 { font-size:clamp(34px,6vw,66px); }
+  .final .press { justify-content:center; display:flex; margin-top:26px; }
+  .coin { display:inline-block; font-size:56px; animation:coin 1.4s linear infinite; margin-bottom:10px; filter:drop-shadow(0 0 16px var(--y)); }
+  @keyframes coin { 0% { transform:rotateY(0); } 100% { transform:rotateY(360deg); } }
+  footer { color:var(--dim); font-size:15px; padding:30px 0 50px; text-align:center; border-top:1px solid rgba(139,92,255,.2); font-weight:600; }
+  footer .k { font-family:var(--pix); font-size:8px; color:#4a4670; margin-top:10px; display:block; letter-spacing:1px; }
+
+  /* reveal */
+  .reveal { opacity:0; transform:translateY(40px) scale(.97); transition:opacity .7s ease, transform .7s cubic-bezier(.2,1.1,.3,1); transition-delay:var(--d,0s); }
+  .reveal.in { opacity:1; transform:none; }
+
+  /* toasts */
+  #toasts { position:fixed; right:18px; bottom:18px; z-index:60; display:flex; flex-direction:column; gap:10px; align-items:flex-end; pointer-events:none; }
+  .toast { display:flex; gap:12px; align-items:center; background:rgba(14,12,30,.94); border:2px solid var(--y); border-radius:14px; padding:12px 16px; box-shadow:0 0 30px rgba(255,210,63,.35); animation:toastin .5s cubic-bezier(.2,1.6,.4,1), toastout .4s ease-in 3.6s forwards; max-width:320px; }
+  .toast .t1 { font-family:var(--pix); font-size:8px; color:var(--y); margin-bottom:5px; }
+  .toast .t2 { font-weight:700; font-size:16px; }
+  .toast .tro { font-size:30px; animation:bob 1s ease-in-out infinite; }
+  @keyframes toastin { from { transform:translateX(120%) scale(.8); } }
+  @keyframes toastout { to { transform:translateX(130%); opacity:0; } }
+
+  #fxcanvas { position:fixed; inset:0; z-index:70; pointer-events:none; width:100%; height:100%; }
+  body.rainbow { animation:rainbow 2s linear infinite; }
+  @keyframes rainbow { to { filter:hue-rotate(360deg); } }
+  body.shake { animation:shake .4s; }
+  @keyframes shake { 20% { transform:translate(-6px,3px); } 40% { transform:translate(5px,-4px); } 60% { transform:translate(-4px,2px); } 80% { transform:translate(3px,-1px); } }
+
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation:none !important; transition:none !important; }
+    .reveal { opacity:1; transform:none; }
+    #boot { display:none; }
+    .grid-floor, .floaty, #cursorGlow { display:none; }
+  }
+</style>
+</head>
+<body>
+<canvas id="bg" aria-hidden="true"></canvas>
+<div class="sun" aria-hidden="true"></div>
+<div class="grid-floor" aria-hidden="true"></div>
+<div class="vignette" aria-hidden="true"></div>
+<div class="scan" aria-hidden="true"></div>
+<div id="cursorGlow" aria-hidden="true"></div>
+<canvas id="fxcanvas" aria-hidden="true"></canvas>
+<div id="toasts" aria-live="polite"></div>
+
+<div id="boot" aria-hidden="true">
+  <div class="logo">EREPAD</div>
+  <div class="bar"><i></i></div>
+  <small>LOADING PLAYER 1…</small>
+</div>
+
+<nav>
+  <div class="wrap">
+    <a class="brand" href="#top"><img src="icon.png" alt="">EREPAD</a>
+    <div class="links">
+      <a href="#how">How it works</a><a href="#features">Features</a><a href="#help">Help</a>
+      <div class="hud" aria-hidden="true"><span>SCORE <b id="score">000000</b></span><span class="hi">HI <b id="hiscore">000000</b></span><span class="hearts">♥♥♥</span></div>
+    </div>
+  </div>
+</nav>
+
+<header class="wrap" id="top">
+  <div class="hero">
+    <div>
+      <div class="press"><span class="dot"></span>PRESS START</div>
+      <h1>
+        <span class="line"><span>Your phone</span></span>
+        <span class="line"><span>is the</span></span>
+        <span class="line"><span class="glitch" data-t="controller.">controller.</span></span>
+      </h1>
+      <p class="lead"><span id="typed"></span><span class="caret"></span></p>
+      <div class="cta">
+        <a class="btn primary download" href="#"><span class="ico">⬇</span> Download for Windows</a>
+        <button class="btn ghost" id="launch"><span class="ico">▶</span> Launch Erepad</button>
+      </div>
+      <div class="callout" id="onPhone">📱 You're on a phone. Erepad installs on your <b>Windows PC</b>: open this page there to download it. Your phone just needs its browser.</div>
+      <div class="small"><b>FREE</b> · Windows 10 &amp; 11 · about 14 MB · phones: Android or iPhone, in the browser</div>
+      <div class="callout" id="launchHint">Nothing opened? Download and install Erepad first, then try again.</div>
+      <div class="callout" id="running">✅ Erepad is running on this computer. <a href="http://localhost:8000/host" target="_blank" rel="noopener">Open the QR code screen →</a></div>
+    </div>
+
+    <div class="stage" aria-hidden="true">
+      <div class="phonewrap" id="phonewrap">
+        <div class="phoneglow"></div>
+        <div class="phone"><div class="screen" id="screen">
+          <span class="badge">P1 ADA</span>
+          <div class="combo" id="combo"></div>
+          <div class="m p" data-k="LT" style="left:12%;top:14%;width:15%;height:12%;--col:var(--c)">LT</div>
+          <div class="m p" data-k="RT" style="left:88%;top:14%;width:15%;height:12%;--col:var(--m)">RT</div>
+          <div class="m c stick" id="lstick" style="left:17%;top:50%;width:24%;aspect-ratio:1"><span class="nub"></span></div>
+          <div class="m c stick" id="rstick" style="left:66%;top:79%;width:18%;aspect-ratio:1"><span class="nub"></span></div>
+          <div class="m" data-k="DPAD" style="left:35%;top:80%;width:13%;aspect-ratio:1;border-radius:8px;color:#8a90a0;--col:var(--v)">✚</div>
+          <div class="m c" data-k="Y" style="left:85%;top:31%;width:10%;aspect-ratio:1;color:var(--y);--col:var(--y)">Y</div>
+          <div class="m c" data-k="X" style="left:78%;top:49%;width:10%;aspect-ratio:1;color:var(--b);--col:var(--b)">X</div>
+          <div class="m c" data-k="B" style="left:92%;top:49%;width:10%;aspect-ratio:1;color:var(--r);--col:var(--r)">B</div>
+          <div class="m c" data-k="A" style="left:85%;top:67%;width:10%;aspect-ratio:1;color:var(--g);--col:var(--g)">A</div>
+        </div></div>
+      </div>
+      <div class="player-dots"><span class="pdot">P1</span><span class="pdot">P2</span><span class="pdot">P3</span><span class="pdot">P4</span></div>
+      <div class="laptopcard"><div class="qr"><canvas id="qr" width="25" height="25"></canvas></div>SCAN TO PLAY</div>
+    </div>
+  </div>
+</header>
+
+<div class="ticker" aria-hidden="true"><div class="track" id="track"></div></div>
+
+<section>
+  <div class="wrap">
+    <div class="stats">
+      <div class="stat reveal"><div class="num" data-count="4">0</div><div class="lbl">PLAYERS AT ONCE</div></div>
+      <div class="stat reveal" style="--d:.1s"><div class="num" data-count="6">0</div><div class="lbl">PAD STYLES</div></div>
+      <div class="stat reveal" style="--d:.2s"><div class="num" data-count="0" data-prefix="$">$0</div><div class="lbl">COST. EVER.</div></div>
+      <div class="stat reveal" style="--d:.3s"><div class="num" data-count="0" data-suffix=" APPS">0 APPS</div><div class="lbl">TO INSTALL ON PHONE</div></div>
+    </div>
+  </div>
+</section>
+
+<section id="how">
+  <div class="wrap">
+    <span class="tag reveal">// HOW TO PLAY</span>
+    <h2 class="reveal">Playing in <em>under a minute</em></h2>
+    <p class="sub reveal">No accounts, no phone app, no cables. Clear 3 levels and you're in.</p>
+    <div class="xpbar reveal"><i id="xp"></i><span>XP</span></div>
+    <div class="levels">
+      <div class="level reveal"><div class="lv"><span>LEVEL 1</span><span class="stars">★☆☆</span></div><div class="big">💾</div><h3>Download &amp; open</h3><p>Run <b>Erepad.exe</b>. It installs itself, adds a desktop shortcut and opens straight away.</p><span class="clear">CLEAR!</span></div>
+      <div class="level reveal" style="--d:.15s"><div class="lv"><span>LEVEL 2</span><span class="stars">★★☆</span></div><div class="big">📷</div><h3>Scan the QR code</h3><p>Your laptop shows a QR code. Point your phone camera at it and type your name.</p><span class="clear">CLEAR!</span></div>
+      <div class="level reveal" style="--d:.3s"><div class="lv"><span>LEVEL 3</span><span class="stars">★★★</span></div><div class="big">🎮</div><h3>Play</h3><p>Turn the phone sideways and play. Friends scan the same code to become players 2, 3 and 4.</p><span class="clear">CLEAR!</span></div>
+    </div>
+  </div>
+</section>
+
+<section id="features">
+  <div class="wrap">
+    <span class="tag reveal">// POWER-UPS</span>
+    <h2 class="reveal">Everything a <em>controller</em> should be</h2>
+    <p class="sub reveal">And a few things a normal controller can't do.</p>
+    <div class="grid">
+      <div class="feat reveal" style="--fc:var(--g)"><span class="shine"></span><span class="pw">PWR</span><div class="ic">🎮</div><h3>Real Xbox controller</h3><p>Games see your phone as an Xbox controller, so they just work.</p></div>
+      <div class="feat reveal" style="--fc:var(--b);--d:.08s"><span class="shine"></span><span class="pw">CO-OP</span><div class="ic">👥</div><h3>Up to 4 players</h3><p>Every phone gets its own controller, ready for couch co-op and versus games.</p></div>
+      <div class="feat reveal" style="--fc:var(--m);--d:.16s"><span class="shine"></span><span class="pw">SKIN</span><div class="ic">🎨</div><h3>Your layout, your style</h3><p>Xbox, PlayStation, Switch, Retro, Fighter and Racing styles, 6 themes, and drag-and-drop editing.</p></div>
+      <div class="feat reveal" style="--fc:var(--c)"><span class="shine"></span><span class="pw">AIM</span><div class="ic">🖱️</div><h3>Wireless mouse</h3><p>A laptop-style touchpad: tap to click, two fingers to scroll and right-click, drag and drop.</p></div>
+      <div class="feat reveal" style="--fc:var(--y);--d:.08s"><span class="shine"></span><span class="pw">TYPE</span><div class="ic">⌨️</div><h3>Keyboard</h3><p>Type on your PC from your phone, with Ctrl, Alt, arrow keys and volume controls.</p></div>
+      <div class="feat reveal" style="--fc:var(--r);--d:.16s"><span class="shine"></span><span class="pw">1UP</span><div class="ic">📶</div><h3>Stays connected</h3><p>Reconnects on its own, and switches to the laptop's hotspot or a USB cable if Wi-Fi drops.</p></div>
+    </div>
+  </div>
+</section>
+
+<section id="help">
+  <div class="wrap">
+    <span class="tag reveal">// TUTORIAL</span>
+    <h2 class="reveal">Installing: <em>what you'll see</em></h2>
+    <p class="sub reveal">Erepad is free and doesn't come from a big store, so Windows double-checks it first.</p>
+    <div class="notes">
+      <div class="note reveal"><span class="n">1</span><span class="tip">TIP 01</span><h3>“Windows protected your PC”</h3><p>Click <kbd>More info</kbd> then <kbd>Run anyway</kbd>. This shows for apps that aren't paid-signed.</p></div>
+      <div class="note reveal" style="--d:.08s"><span class="n">2</span><span class="tip">TIP 02</span><h3>Controller driver</h3><p>The first time, an installer for <b>ViGEmBus</b> opens. It lets Windows see virtual Xbox controllers. Click <kbd>Yes</kbd> and <kbd>Next</kbd>.</p></div>
+      <div class="note reveal"><span class="n">3</span><span class="tip">TIP 03</span><h3>Firewall</h3><p>If Windows Firewall asks, click <kbd>Allow</kbd> so phones on your Wi-Fi can connect.</p></div>
+      <div class="note reveal" style="--d:.08s"><span class="n">4</span><span class="tip">TIP 04</span><h3>Same Wi-Fi</h3><p>The phone and the PC must be on the same Wi-Fi. For zero lag, plug the phone in by USB and turn on <b>USB tethering</b>.</p></div>
+    </div>
+
+    <span class="tag reveal" style="margin-top:70px">// FAQ</span>
+    <h2 class="reveal" style="margin-bottom:30px">Questions</h2>
+    <div class="faq">
+      <details class="reveal"><summary>Is it really free?</summary><p>Yes. No ads, no account, no payments.</p></details>
+      <details class="reveal"><summary>Does it work with iPhone?</summary><p>Yes. Any phone with a modern browser works. Vibration on button presses and game rumble only works on Android, because iPhones don't let websites vibrate.</p></details>
+      <details class="reveal"><summary>Does it work on Mac or Linux?</summary><p>Not yet. The PC side is Windows only.</p></details>
+      <details class="reveal"><summary>Which games work?</summary><p>Any PC game that supports an Xbox controller, like Rocket League, Brawlhalla and Fortnite, plus emulators. Games without controller support can use keyboard and mouse mode.</p></details>
+      <details class="reveal"><summary>Is it safe? Can someone else control my PC?</summary><p>Only phones on your own Wi-Fi can reach Erepad, and you can remove any player from the laptop screen. Close Erepad when you're done playing.</p></details>
+      <details class="reveal"><summary>How do I uninstall it?</summary><p>Open Windows <b>Settings → Apps</b>, find <b>Erepad</b>, and click <kbd>Uninstall</kbd>.</p></details>
+    </div>
+  </div>
+</section>
+
+<section class="final">
+  <div class="wrap">
+    <div class="coin reveal">🪙</div>
+    <h2 class="reveal">Grab your phone.<br><em>Let's play.</em></h2>
+    <p class="sub reveal">Free for Windows 10 and 11.</p>
+    <a class="btn primary download reveal" href="#"><span class="ico">⬇</span> Download Erepad</a>
+    <div class="press"><span class="dot"></span>INSERT COIN TO CONTINUE</div>
+  </div>
+</section>
+
+<footer>Erepad · made for couch gaming · <a class="repo" href="#">Source code</a><span class="k">↑ ↑ ↓ ↓ ← → ← → B A</span></footer>
+
+<script>
+(() => {
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const isPhone = /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+  if (isPhone) document.body.classList.add('phone');
+  const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)];
+  const store = (area, k, v) => { try { const st = window[area]; if (v === undefined) return st.getItem(k); st.setItem(k, v); } catch { return null; } };
+
+  // ---- boot screen ----
+  const boot = $('#boot');
+  if (reduce || store('sessionStorage', 'ere.booted')) boot.classList.add('gone');
+  else { setTimeout(() => boot.classList.add('gone'), 1300); store('sessionStorage', 'ere.booted', '1'); }
+  setTimeout(() => boot.classList.add('gone'), 2500); // never get stuck
+
+  // ---- GitHub links ----
+  const REPO = 'victorEluyera/Erepad';
+  const configured = !REPO.startsWith('YOUR-');
+  $$('.download').forEach(a => {
+    a.href = configured ? `https://github.com/${REPO}/releases/latest/download/Erepad.exe` : '#';
+    a.addEventListener('click', e => {
+      if (!configured) { e.preventDefault(); alert('Download link not set yet.'); return; }
+      const r = a.getBoundingClientRect();
+      burst(r.left + r.width / 2, r.top + r.height / 2, 140);
+      addScore(1000, r.left + r.width / 2, r.top);
+      achieve('🏆', 'ACHIEVEMENT UNLOCKED', 'Player 1 has entered the game');
+    });
+  });
+  $$('.repo').forEach(a => a.href = configured ? `https://github.com/${REPO}` : '#');
+
+  // ---- Launch button: opens the installed app through its erepad:// link ----
+  $('#launch').addEventListener('click', e => {
+    const r = e.currentTarget.getBoundingClientRect();
+    burst(r.left + r.width / 2, r.top + r.height / 2, 50, ['#8b5cff', '#ff2bd6', '#22e4ff']);
+    let left = false;
+    const onBlur = () => { left = true; };
+    window.addEventListener('blur', onBlur, { once: true });
+    location.href = 'erepad://open';
+    setTimeout(() => {
+      window.removeEventListener('blur', onBlur);
+      if (!left) $('#launchHint').style.display = 'block';
+    }, 1800);
+  });
+
+  // ---- If Erepad is already running on this computer, offer its QR screen ----
+  async function check() {
+    try {
+      const ctl = new AbortController(); setTimeout(() => ctl.abort(), 1500);
+      const d = await (await fetch('http://localhost:8000/info', { signal: ctl.signal, cache: 'no-store' })).json();
+      $('#running').classList.toggle('show', d.app === 'erepad');
+    } catch { $('#running').classList.remove('show'); }
+  }
+  if (!isPhone) { check(); setInterval(check, 5000); }
+
+  // ---- ripple on buttons ----
+  $$('.btn').forEach(b => b.addEventListener('pointerdown', e => {
+    const r = b.getBoundingClientRect(), s = document.createElement('span'), d = Math.max(r.width, r.height);
+    s.className = 'ripple'; s.style.cssText = `width:${d}px;height:${d}px;left:${e.clientX - r.left - d / 2}px;top:${e.clientY - r.top - d / 2}px`;
+    b.appendChild(s); setTimeout(() => s.remove(), 650);
+  }));
+
+  // ---- typewriter lead ----
+  const lines = [
+    'Play PC games with your phone as an Xbox controller, with up to 4 friends.',
+    'Works as a wireless mouse and keyboard too.',
+    'Nothing to install on the phone. Just scan and play.'
+  ];
+  const typed = $('#typed');
+  if (reduce) typed.textContent = lines.join(' ');
+  else (async () => {
+    const wait = ms => new Promise(r => setTimeout(r, ms));
+    await wait(1400);
+    for (let i = 0; ; i = (i + 1) % lines.length) {
+      for (const ch of lines[i]) { typed.textContent += ch; await wait(24); }
+      await wait(2400);
+      while (typed.textContent) { typed.textContent = typed.textContent.slice(0, -2); await wait(10); }
+      await wait(250);
+    }
+  })();
+
+  // ---- ticker ----
+  const games = ['Rocket League', 'Brawlhalla', 'FIFA', 'Mortal Kombat', 'Fortnite', 'Cuphead', 'Hollow Knight', 'Retro emulators', 'Stardew Valley', 'GTA V', 'Overcooked', 'Street Fighter'];
+  const t = games.map(g => `<span>★ ${g}</span>`).join('');
+  $('#track').innerHTML = t + t;
+
+  // ---- fake QR code pattern ----
+  (() => {
+    const c = $('#qr'), x = c.getContext('2d'), N = 25;
+    x.fillStyle = '#fff'; x.fillRect(0, 0, N, N);
+    const finder = (ox, oy) => { x.fillStyle = '#111'; x.fillRect(ox, oy, 7, 7); x.fillStyle = '#fff'; x.fillRect(ox + 1, oy + 1, 5, 5); x.fillStyle = '#111'; x.fillRect(ox + 2, oy + 2, 3, 3); };
+    let seed = 7; const rnd = () => (seed = (seed * 9301 + 49297) % 233280) / 233280;
+    x.fillStyle = '#111';
+    for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+      const inF = (i < 8 && j < 8) || (i > N - 9 && j < 8) || (i < 8 && j > N - 9);
+      if (!inF && rnd() > .52) x.fillRect(i, j, 1, 1);
+    }
+    finder(0, 0); finder(N - 7, 0); finder(0, N - 7);
+  })();
+
+  // ---- the demo pad plays itself ----
+  const btn = k => $(`.m[data-k="${k}"]`);
+  const nub = id => $(`#${id} .nub`);
+  const combo = $('#combo'), screen = $('#screen');
+  const names = { A: 'A', B: 'B', X: 'X', Y: 'Y', LT: 'LT', RT: 'RT', DPAD: '✚' };
+  const colors = { A: '#3ecf8e', B: '#ff5470', X: '#4c8dff', Y: '#ffd23f', LT: '#22e4ff', RT: '#ff2bd6', DPAD: '#8b5cff' };
+  const words = ['NICE!', 'COMBO!', 'PERFECT', 'K.O.!', 'GG', '+100'];
+  let comboArr = [];
+  function press(k, fromUser) {
+    const el = btn(k); if (!el) return;
+    el.classList.add('on'); setTimeout(() => el.classList.remove('on'), 160);
+    if (navigator.vibrate && fromUser) try { navigator.vibrate(12); } catch {}
+    comboArr.push(`<span class="hit" style="color:${colors[k]}">${names[k]}</span>`);
+    if (comboArr.length > 5) comboArr.shift();
+    combo.innerHTML = comboArr.join(' ');
+    const fx = document.createElement('span'); fx.className = 'fx';
+    fx.style.cssText = `left:${el.style.left};top:${el.style.top};color:${colors[k]}`;
+    fx.textContent = comboArr.length >= 5 && Math.random() < .5 ? words[Math.random() * words.length | 0] : '+10';
+    screen.appendChild(fx); setTimeout(() => fx.remove(), 800);
+    if (fromUser) addScore(10);
+  }
+  function moveStick(id, ang, mag) { nub(id).style.transform = `translate(${Math.cos(ang) * mag * 60}%, ${Math.sin(ang) * mag * 60}%)`; }
+  $$('.m[data-k]').forEach(el => el.style.cursor = 'pointer');
+  screen.parentElement.parentElement.parentElement.addEventListener('pointerdown', e => {
+    const el = e.target.closest('.m[data-k]'); if (el) press(el.dataset.k, true);
+  });
+  // stage has aria-hidden & pointer events still work
+  if (!reduce) {
+    const seq = ['A', 'A', 'X', 'B', 'Y', 'RT', 'A', 'DPAD', 'X', 'X', 'Y', 'B', 'LT', 'A'];
+    let i = 0;
+    setInterval(() => { press(seq[i++ % seq.length]); }, 420);
+    let tA = 0;
+    setInterval(() => {
+      tA += .08;
+      moveStick('lstick', tA * 1.3, .5 + .5 * Math.sin(tA * .7));
+      moveStick('rstick', -tA * 2, .4 + .4 * Math.cos(tA));
+    }, 50);
+    setInterval(() => { comboArr = []; combo.innerHTML = ''; }, 6300);
+  }
+  // keyboard lights the demo pad
+  const keyMap = { a: 'A', b: 'B', x: 'X', y: 'Y', q: 'LT', e: 'RT', arrowup: 'DPAD', arrowdown: 'DPAD', arrowleft: 'DPAD', arrowright: 'DPAD' };
+
+  // ---- 3D tilt on phone with mouse ----
+  const pw = $('#phonewrap');
+  if (!reduce && !isPhone) {
+    document.querySelector('.stage').addEventListener('pointermove', e => {
+      const r = pw.getBoundingClientRect();
+      const dx = (e.clientX - r.left) / r.width - .5, dy = (e.clientY - r.top) / r.height - .5;
+      pw.style.animation = 'none';
+      pw.style.transform = `rotateX(${-dy * 22}deg) rotateY(${dx * 28}deg)`;
+    });
+    document.querySelector('.stage').addEventListener('pointerleave', () => { pw.style.transform = ''; pw.style.animation = ''; });
+  }
+
+  // ---- tilt cards ----
+  if (!reduce && !isPhone) $$('.feat').forEach(card => {
+    card.addEventListener('pointermove', e => {
+      const r = card.getBoundingClientRect(), x = (e.clientX - r.left) / r.width, y = (e.clientY - r.top) / r.height;
+      card.style.transform = `perspective(700px) rotateX(${(.5 - y) * 14}deg) rotateY(${(x - .5) * 14}deg) translateY(-4px)`;
+      card.style.setProperty('--mx', x * 100 + '%'); card.style.setProperty('--my', y * 100 + '%');
+    });
+    card.addEventListener('pointerleave', () => card.style.transform = '');
+  });
+
+  // ---- scroll reveals, counters, XP bar ----
+  const io = new IntersectionObserver(es => es.forEach(en => {
+    if (!en.isIntersecting) return;
+    const el = en.target; el.classList.add('in'); io.unobserve(el);
+    const n = el.querySelector('.num[data-count]');
+    if (n) countUp(n);
+    if (el.classList.contains('xpbar')) setTimeout(() => $('#xp').style.width = '100%', 200);
+  }), { threshold: .2 });
+  $$('.reveal').forEach(el => io.observe(el));
+  function countUp(n) {
+    const to = +n.dataset.count, pre = n.dataset.prefix || '', suf = n.dataset.suffix || '';
+    if (to === 0) {  // slot-machine roll down to zero
+      let k = 0; const iv = setInterval(() => { n.textContent = pre + (k < 14 ? (Math.random() * 99 | 0) : 0) + suf; if (++k > 14) clearInterval(iv); }, 60); return;
+    }
+    let v = 0; const iv = setInterval(() => { n.textContent = pre + (++v) + suf; if (v >= to) clearInterval(iv); }, 120);
+  }
+
+  // ---- score HUD ----
+  let score = 0, hi = +(store('localStorage', 'ere.hi') || 0), maxScroll = 0;
+  const pad = n => String(n).padStart(6, '0');
+  $('#hiscore').textContent = pad(hi);
+  function addScore(n, x, y) {
+    score += n; $('#score').textContent = pad(score);
+    if (score > hi) { hi = score; store('localStorage', 'ere.hi', hi); $('#hiscore').textContent = pad(hi); }
+    if (x !== undefined) floatText(`+${n}`, x, y);
+  }
+  addEventListener('scroll', () => {
+    const y = scrollY;
+    if (y > maxScroll + 40) { addScore(Math.round((y - maxScroll) / 40) * 5); maxScroll = y; }
+    if (!achieved.bottom && innerHeight + y >= document.body.scrollHeight - 30) { achieved.bottom = 1; achieve('⭐', 'ACHIEVEMENT UNLOCKED', 'Speedrunner: reached the end'); addScore(500); }
+  }, { passive: true });
+  const achieved = {};
+  $$('details').forEach(d => d.addEventListener('toggle', () => {
+    if (d.open) addScore(50);
+    if (!achieved.faq && $$('details').every(x => x.open || x.dataset.seen)) { achieved.faq = 1; achieve('🧠', 'ACHIEVEMENT UNLOCKED', 'Big brain: read every answer'); }
+    d.dataset.seen = 1;
+  }));
+
+  // ---- achievements ----
+  function achieve(icon, t1, t2) {
+    const el = document.createElement('div'); el.className = 'toast';
+    el.innerHTML = `<span class="tro">${icon}</span><div><div class="t1">${t1}</div><div class="t2">${t2}</div></div>`;
+    $('#toasts').appendChild(el); setTimeout(() => el.remove(), 4200);
+  }
+  setTimeout(() => achieve('🎮', 'NEW PLAYER', 'Tip: tap the buttons on the phone. Or press A B X Y'), 2600);
+
+  // ---- floating text ----
+  function floatText(txt, x, y) {
+    const s = document.createElement('div');
+    s.textContent = txt;
+    s.style.cssText = `position:fixed;left:${x}px;top:${y}px;z-index:80;font-family:var(--pix);font-size:14px;color:#ffd23f;text-shadow:0 0 10px #ffd23f;pointer-events:none;transform:translate(-50%,-50%);transition:transform 1s ease-out, opacity 1s`;
+    document.body.appendChild(s);
+    requestAnimationFrame(() => { s.style.transform = 'translate(-50%,-250%)'; s.style.opacity = 0; });
+    setTimeout(() => s.remove(), 1000);
+  }
+
+  // ---- particle FX (confetti / bursts) ----
+  const fc = $('#fxcanvas'), fx = fc.getContext('2d');
+  let parts = [], fxRun = false;
+  function sizeFx() { fc.width = innerWidth * devicePixelRatio; fc.height = innerHeight * devicePixelRatio; fx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0); }
+  sizeFx(); addEventListener('resize', sizeFx);
+  function burst(x, y, n = 80, cols = ['#3ecf8e', '#22e4ff', '#ff2bd6', '#ffd23f', '#ff5470', '#8b5cff']) {
+    if (reduce) return;
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2, s = 3 + Math.random() * 9;
+      parts.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s - 4, life: 60 + Math.random() * 50, c: cols[i % cols.length], w: 4 + Math.random() * 6, r: Math.random() * 6, vr: (Math.random() - .5) * .4, sq: Math.random() < .5 });
+    }
+    if (!fxRun) { fxRun = true; requestAnimationFrame(fxLoop); }
+  }
+  function fxLoop() {
+    fx.clearRect(0, 0, innerWidth, innerHeight);
+    parts = parts.filter(p => p.life-- > 0);
+    for (const p of parts) {
+      p.vy += .25; p.vx *= .985; p.x += p.vx; p.y += p.vy; p.r += p.vr;
+      fx.save(); fx.translate(p.x, p.y); fx.rotate(p.r); fx.globalAlpha = Math.min(1, p.life / 30);
+      fx.fillStyle = p.c; fx.shadowColor = p.c; fx.shadowBlur = 8;
+      if (p.sq) fx.fillRect(-p.w / 2, -p.w / 4, p.w, p.w / 2); else { fx.beginPath(); fx.arc(0, 0, p.w / 2.5, 0, 7); fx.fill(); }
+      fx.restore();
+    }
+    if (parts.length) requestAnimationFrame(fxLoop); else { fxRun = false; fx.clearRect(0, 0, innerWidth, innerHeight); }
+  }
+  // click anywhere empty = small spark
+  addEventListener('pointerdown', e => { if (!e.target.closest('a,button,summary,.m')) burst(e.clientX, e.clientY, 14); });
+
+  // ---- background: starfield warp + floating symbols ----
+  const bg = $('#bg'), g = bg.getContext('2d');
+  let stars = [], W, H;
+  function sizeBg() {
+    W = bg.width = innerWidth; H = bg.height = innerHeight;
+    stars = Array.from({ length: Math.min(220, (W * H) / 6000 | 0) }, () => ({ x: (Math.random() - .5) * W, y: (Math.random() - .5) * H, z: Math.random() * W }));
+  }
+  sizeBg(); addEventListener('resize', sizeBg);
+  let warp = 1, mx = 0, my = 0;
+  addEventListener('pointermove', e => {
+    mx = (e.clientX / innerWidth - .5); my = (e.clientY / innerHeight - .5);
+    const cg = $('#cursorGlow'); cg.style.left = e.clientX + 'px'; cg.style.top = e.clientY + 'px';
+  }, { passive: true });
+  let lastY = scrollY;
+  function bgLoop() {
+    const dy = Math.abs(scrollY - lastY); lastY = scrollY;
+    warp += ((1 + Math.min(dy, 80) / 6) - warp) * .08;
+    g.fillStyle = 'rgba(7,6,15,.35)'; g.fillRect(0, 0, W, H);
+    const cx = W / 2 - mx * 60, cy = H / 2.4 - my * 40;
+    for (const s of stars) {
+      const pz = s.z; s.z -= 2.2 * warp;
+      if (s.z < 1) { s.z = W; s.x = (Math.random() - .5) * W; s.y = (Math.random() - .5) * H; continue; }
+      const k = 260 / s.z, k2 = 260 / pz;
+      const x = cx + s.x * k, y = cy + s.y * k, x2 = cx + s.x * k2, y2 = cy + s.y * k2;
+      const b = Math.min(1, (1 - s.z / W) * 1.4);
+      g.strokeStyle = `rgba(${180 + b * 75 | 0},${200 + b * 55 | 0},255,${b})`; g.lineWidth = b * 2;
+      g.beginPath(); g.moveTo(x2, y2); g.lineTo(x, y); g.stroke();
+    }
+    requestAnimationFrame(bgLoop);
+  }
+  if (!reduce) bgLoop(); else { g.fillStyle = '#07060f'; g.fillRect(0, 0, innerWidth, innerHeight); }
+
+  if (!reduce) {
+    const sym = ['▲', '●', '■', '✕', 'A', 'B', 'X', 'Y', '✚'], cols = ['#3ecf8e', '#ff5470', '#4c8dff', '#ffd23f', '#ff2bd6', '#22e4ff'];
+    for (let i = 0; i < 14; i++) {
+      const s = document.createElement('div'); s.className = 'floaty'; s.setAttribute('aria-hidden', 'true');
+      s.textContent = sym[i % sym.length];
+      s.style.cssText = `left:${Math.random() * 100}vw;font-size:${18 + Math.random() * 40}px;color:${cols[i % cols.length]};animation-duration:${18 + Math.random() * 22}s;animation-delay:${-Math.random() * 40}s`;
+      document.body.appendChild(s);
+    }
+  }
+
+  // ---- Konami code + A/B/X/Y keys ----
+  const konami = ['arrowup', 'arrowup', 'arrowdown', 'arrowdown', 'arrowleft', 'arrowright', 'arrowleft', 'arrowright', 'b', 'a'];
+  let kpos = 0;
+  addEventListener('keydown', e => {
+    if (e.target.closest && e.target.closest('input,textarea')) return;
+    const k = e.key.toLowerCase();
+    if (keyMap[k]) press(keyMap[k], true);
+    kpos = k === konami[kpos] ? kpos + 1 : (k === konami[0] ? 1 : 0);
+    if (kpos === konami.length) {
+      kpos = 0;
+      document.body.classList.toggle('rainbow');
+      document.body.classList.add('shake'); setTimeout(() => document.body.classList.remove('shake'), 400);
+      for (let i = 0; i < 6; i++) setTimeout(() => burst(Math.random() * innerWidth, Math.random() * innerHeight * .6, 70), i * 150);
+      addScore(30000, innerWidth / 2, innerHeight / 2);
+      achieve('👾', 'SECRET FOUND', '+30 lives. Rainbow mode toggled');
+    }
+  });
+})();
+</script>
+</body>
+</html>

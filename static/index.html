@@ -1,0 +1,869 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="theme-color" content="#111318">
+<link rel="icon" href="/icon.png">
+<title>Erepad</title>
+<style>
+  :root, .t-midnight { --bg:#111318; --panel:#1b1e26; --edge:#2a2f3a; --text:#e8eaf0; --dim:#8a90a0; --knob:#343a48; --press:#ffffff; --accent:#3ecf8e; }
+  .t-neon   { --bg:#07020f; --panel:#120a24; --edge:#ff2bd6; --text:#7df9ff; --dim:#b07cff; --knob:#2a0f4a; --press:#fff36b; --accent:#ff2bd6; }
+  .t-light  { --bg:#eef0f4; --panel:#ffffff; --edge:#c9ced8; --text:#1d2230; --dim:#6b7280; --knob:#dde1e8; --press:#1d2230; --accent:#2563eb; }
+  .t-retro  { --bg:#cfcac0; --panel:#3a3a3a; --edge:#1f1f1f; --text:#e9e4da; --dim:#5b5750; --knob:#555; --press:#c8102e; --accent:#c8102e; }
+  .t-ocean  { --bg:#04202c; --panel:#0b3446; --edge:#13607e; --text:#d5f3ff; --dim:#6fb3cc; --knob:#13506a; --press:#5ee7ff; --accent:#5ee7ff; }
+  .t-lava   { --bg:#140605; --panel:#2a0d08; --edge:#b5320f; --text:#ffd9b8; --dim:#c86b42; --knob:#4a1a10; --press:#ffb000; --accent:#ff5a1f; }
+
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; user-select:none; -webkit-user-select:none; -webkit-touch-callout:none; }
+  html, body { margin:0; height:100%; background:var(--bg); color:var(--text); font-family:system-ui, sans-serif; overflow:hidden; touch-action:none; overscroll-behavior:none; }
+
+  #rotate { display:none; position:fixed; inset:0; align-items:center; justify-content:center; text-align:center; padding:2rem; font-size:1.2rem; color:var(--dim); background:var(--bg); z-index:15; }
+  @media (orientation: portrait) { #rotate { display:flex; } }
+
+  #stage { position:fixed; inset:0; }
+  .ctl { position:absolute; transform:translate(-50%,-50%); display:flex; align-items:center; justify-content:center; font-weight:700; color:var(--text); }
+
+  .btn { background:var(--panel); border:2px solid var(--edge); transition:transform .04s, background .04s, border-color .04s; }
+  .btn.circle { border-radius:50%; }
+  .btn.round  { border-radius:18px; }
+  .btn.square { border-radius:6px; }
+  .btn.on { background:var(--edge); transform:translate(-50%,-50%) scale(.93); border-color:var(--press); }
+
+  .stick { border-radius:50%; background:var(--panel); border:2px solid var(--edge); }
+  .stick .knob { position:absolute; left:50%; top:50%; width:44%; height:44%; margin:-22% 0 0 -22%; border-radius:50%; background:var(--knob); border:2px solid var(--edge); pointer-events:none; display:flex; align-items:center; justify-content:center; color:var(--dim); font-size:.8em; }
+  .stick.on { border-color:var(--press); }
+
+  .dpad .arm { position:absolute; background:var(--panel); border:2px solid var(--edge); display:flex; align-items:center; justify-content:center; color:var(--dim); pointer-events:none; }
+  .dpad .arm.on { background:var(--edge); color:var(--press); border-color:var(--press); }
+  .dpad .u { left:33%; top:0; width:34%; height:38%; border-radius:8px 8px 2px 2px; }
+  .dpad .d { left:33%; bottom:0; width:34%; height:38%; border-radius:2px 2px 8px 8px; }
+  .dpad .l { left:0; top:33%; width:38%; height:34%; border-radius:8px 2px 2px 8px; }
+  .dpad .r { right:0; top:33%; width:38%; height:34%; border-radius:2px 8px 8px 2px; }
+  .dpad .hub { position:absolute; left:31%; top:31%; width:38%; height:38%; background:var(--panel); pointer-events:none; }
+
+  .pedal { background:var(--panel); border:2px solid var(--edge); border-radius:14px; overflow:hidden; flex-direction:column; }
+  .pedal .fill { position:absolute; left:0; right:0; bottom:0; height:0; background:var(--accent); opacity:.45; pointer-events:none; }
+  .pedal span { position:relative; pointer-events:none; }
+
+  /* top bar */
+  #bar { position:fixed; top:max(4px, env(safe-area-inset-top)); left:50%; transform:translateX(-50%); display:flex; align-items:center; gap:8px; z-index:20; font-size:12px; color:var(--dim); }
+  #dot { width:10px; height:10px; border-radius:50%; background:#ef5b5b; }
+  #dot.ok { background:#3ecf8e; }
+  #badge:not(:empty), .pbadge { font-weight:800; font-size:12px; color:#000; border-radius:999px; padding:3px 9px; }
+  #ping { font-variant-numeric:tabular-nums; }
+  #bar, #bar * { white-space:nowrap; }
+  #bar { gap:6px; max-width:100vw; }
+  #badge { max-width:34vw; overflow:hidden; text-overflow:ellipsis; }
+
+  /* mouse view */
+  #mouse { display:none; position:fixed; inset:0; flex-direction:column; gap:8px; padding:calc(max(4px, env(safe-area-inset-top)) + 40px) max(10px, env(safe-area-inset-right)) max(10px, env(safe-area-inset-bottom)) max(10px, env(safe-area-inset-left)); }
+  body.mousemode #mouse { display:flex; }
+  body.mousemode #stage, body.mousemode #rotate { display:none !important; }
+  #mtools { display:flex; gap:12px; align-items:center; flex-wrap:wrap; font-size:13px; color:var(--dim); }
+  #mtools label { display:flex; align-items:center; gap:6px; }
+  #keys { display:none; gap:6px; flex-wrap:wrap; }
+  #keys.open { display:flex; }
+  #keys button { background:var(--panel); border:1px solid var(--edge); color:var(--text); border-radius:8px; padding:7px 10px; font-size:14px; min-width:40px; }
+  #keys button.on { background:var(--accent); color:#000; border-color:var(--accent); }
+  #tparea { flex:1; display:flex; gap:8px; min-height:0; }
+  #tpad { flex:1; border-radius:18px; background:var(--panel); border:2px solid var(--edge); display:flex; align-items:center; justify-content:center; text-align:center; color:var(--dim); font-size:15px; opacity:.9; }
+  #tpad small { font-size:11px; opacity:.8; line-height:1.6; }
+  #tpad.on { border-color:var(--accent); }
+  #strip { width:44px; border-radius:14px; background:var(--panel); border:2px solid var(--edge); display:flex; align-items:center; justify-content:center; color:var(--dim); font-size:20px; }
+  #strip.on { border-color:var(--accent); }
+  #mbtns { display:flex; gap:8px; height:max(64px, 20vh); }
+  .mb { flex:1; background:var(--panel); border:2px solid var(--edge); border-radius:14px; display:flex; align-items:center; justify-content:center; font-weight:700; color:var(--text); }
+  .mb.mid { flex:0 0 64px; color:var(--dim); }
+  .mb.on { background:var(--edge); border-color:var(--press); }
+  #kbd { position:fixed; left:0; bottom:0; width:1px; height:1px; opacity:0; font-size:16px; border:0; padding:0; }
+
+  #join { display:none; position:fixed; inset:0; z-index:60; background:var(--bg); align-items:center; justify-content:center; }
+  #join.open { display:flex; }
+  #join h2 { margin:2px 0 8px; font-size:18px; }
+  #join .note { color:var(--dim); font-size:12px; margin-top:10px; }
+  input[type=text], #joinName, #nameInput { flex:1; font-size:16px; padding:10px 12px; border-radius:10px; border:1px solid var(--edge); background:var(--bg); color:var(--text); user-select:text; -webkit-user-select:text; }
+  .laptop { font-size:13px; color:var(--dim); line-height:1.5; }
+  .laptop b { color:var(--text); }
+  .lap { display:flex; align-items:center; gap:10px; padding:8px 10px; border:1px solid var(--edge); border-radius:10px; margin-top:6px; font-size:13px; }
+  .lap .what { flex:1; color:var(--dim); }
+  .lap .what b { color:var(--text); }
+  .lap button { padding:6px 12px; border-radius:8px; border:1px solid var(--accent); background:none; color:var(--accent); font-weight:700; }
+  .lap.cur { border-color:var(--accent); }
+  .icon { background:var(--panel); border:1px solid var(--edge); color:var(--text); border-radius:10px; padding:5px 10px; font-size:13px; }
+
+  /* edit mode */
+  body.editing .ctl { outline:2px dashed var(--dim); outline-offset:3px; }
+  body.editing .ctl.sel { outline:2px solid var(--accent); z-index:5; }
+  #editbar.bottom { top:auto; bottom:0; }
+  #editbar { display:none; position:fixed; left:0; right:0; top:0; z-index:30; padding:6px max(8px, env(safe-area-inset-left)); background:rgba(0,0,0,.75); gap:6px; flex-wrap:wrap; justify-content:center; align-items:center; }
+  body.editing #editbar { display:flex; }
+  body.editing #bar { display:none; }
+  #editbar button, #editbar select, #editbar label { background:#222; color:#fff; border:1px solid #444; border-radius:8px; padding:6px 9px; font-size:13px; }
+  #editbar .done { background:#2563eb; border-color:#2563eb; }
+  #editbar input[type=color] { width:28px; height:22px; border:none; padding:0; background:none; vertical-align:middle; }
+  #selname { color:#9ca3af; font-size:12px; min-width:60px; text-align:center; }
+
+  /* settings */
+  #menu { display:none; position:fixed; inset:0; z-index:40; background:rgba(0,0,0,.6); align-items:center; justify-content:center; }
+  #menu.open { display:flex; }
+  .sheet { background:var(--panel); border:1px solid var(--edge); border-radius:16px; padding:14px 16px; width:min(92vw, 640px); max-height:92vh; overflow:auto; touch-action:pan-y; }
+  .sheet h3 { margin:4px 0 8px; font-size:14px; color:var(--dim); font-weight:600; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill, minmax(120px, 1fr)); gap:8px; margin-bottom:12px; }
+  .choice { padding:10px; border-radius:10px; border:2px solid var(--edge); background:var(--bg); color:var(--text); font-size:14px; text-align:left; }
+  .choice small { display:block; color:var(--dim); font-size:11px; margin-top:2px; }
+  .choice.cur { border-color:var(--accent); }
+  .row { display:flex; align-items:center; gap:10px; margin:8px 0; font-size:14px; }
+  .row input[type=range] { flex:1; }
+  .actions { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+  .actions button { flex:1; min-width:120px; padding:10px; border-radius:10px; border:1px solid var(--edge); background:var(--bg); color:var(--text); font-size:14px; }
+  .actions .primary { background:var(--accent); color:#000; border-color:var(--accent); font-weight:700; }
+</style>
+</head>
+<body class="t-midnight">
+<div id="rotate">Turn your phone sideways to use the game pad,<br>or tap 🖱 Mouse at the top to use it as a mouse.</div>
+
+<div id="stage"></div>
+
+<div id="bar">
+  <span id="badge"></span>
+  <span id="dot"></span><span id="statusText">connecting…</span><span id="ping"></span>
+  <button class="icon" id="viewBtn">🖱 Mouse</button>
+  <button class="icon" id="openMenu" title="Settings">⚙</button>
+</div>
+
+<div id="mouse">
+  <div id="mtools">
+    <button class="icon" id="kbdBtn">⌨ Keyboard</button>
+    <label>Speed <input type="range" id="msens" min="0.4" max="3" step="0.1"></label>
+    <label><input type="checkbox" id="minvert"> Flip scroll</label>
+  </div>
+  <div id="keys">
+    <button data-mod="CTRL">Ctrl</button><button data-mod="ALT">Alt</button><button data-mod="SHIFT">Shift</button><button data-mod="WIN">⊞</button>
+    <button data-k="ESC">Esc</button><button data-k="TAB">Tab</button><button data-k="BACKSPACE">⌫</button><button data-k="DELETE">Del</button><button data-k="ENTER">⏎</button>
+    <button data-k="LEFT">←</button><button data-k="UP">↑</button><button data-k="DOWN">↓</button><button data-k="RIGHT">→</button>
+    <button data-k="VOLDOWN">🔉</button><button data-k="VOLUP">🔊</button><button data-k="PLAYPAUSE">⏯</button>
+  </div>
+  <div id="tparea">
+    <div id="tpad"><span>Touchpad<br><small>1 finger: move · tap: click · 2-finger tap: right click<br>2 fingers drag: scroll · tap then hold: drag</small></span></div>
+    <div id="strip" title="Scroll">⇕</div>
+  </div>
+  <div id="mbtns">
+    <div class="mb" data-mb="left">Left</div>
+    <div class="mb mid" data-mb="middle">●</div>
+    <div class="mb" data-mb="right">Right</div>
+  </div>
+  <input id="kbd" type="text" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false">
+</div>
+
+<div id="join">
+  <div class="sheet">
+    <h2 id="joinTitle">Join the game</h2>
+    <div class="laptop" id="joinLaptop">Looking for the laptop…</div>
+    <div class="row"><input id="joinName" maxlength="16" placeholder="Your name" autocomplete="off"></div>
+    <div class="actions"><button id="joinBtn" class="primary">Join</button></div>
+    <div class="note" id="joinNote"></div>
+  </div>
+</div>
+
+<div id="editbar">
+  <span id="selname">tap a control</span>
+  <button data-ed="smaller">− size</button>
+  <button data-ed="bigger">+ size</button>
+  <button data-ed="narrow">↔−</button>
+  <button data-ed="wide">↔+</button>
+  <button data-ed="shape">shape</button>
+  <label>color <input type="color" id="colorPick"></label>
+  <button data-ed="rename">rename</button>
+  <button data-ed="hide">hide</button>
+  <select id="addSel"><option value="">+ add…</option></select>
+  <button data-ed="reset">reset</button>
+  <button data-ed="flip" title="Move this toolbar">⇅ bar</button>
+  <button data-ed="done" class="done">Done</button>
+</div>
+
+<div id="menu">
+  <div class="sheet">
+    <h3>You</h3>
+    <div class="row"><input id="nameInput" maxlength="16" placeholder="Your name" autocomplete="off"><span id="meBadge"></span></div>
+    <h3>Laptop</h3>
+    <div class="laptop" id="laptopNow"></div>
+    <div class="actions" style="margin-top:6px"><button id="scanBtn">🔍 Find laptops on this Wi-Fi</button></div>
+    <div id="laptopList"></div>
+    <h3>Pad style</h3>
+    <div class="grid" id="presetGrid"></div>
+    <h3>Theme</h3>
+    <div class="grid" id="themeGrid"></div>
+    <div class="row">Button size <input type="range" id="scale" min="0.7" max="1.4" step="0.05"></div>
+    <div class="row">See-through <input type="range" id="opacity" min="0.3" max="1" step="0.05"></div>
+    <div class="row"><label><input type="checkbox" id="vibrate"> Vibrate on press and game rumble (Android)</label></div>
+    <div class="row" id="modeRow" style="color:var(--dim)"></div>
+    <div class="actions">
+      <button id="edit">✎ Edit layout</button>
+      <button id="mirror">⇄ Left-handed swap</button>
+      <button id="fs">⛶ Full screen</button>
+      <button id="closeMenu" class="primary">Play</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  // ---------------------------------------------------------------- presets
+  // x, y: centre in % of screen width / height. dx, dy: extra offset in % of height.
+  // s: size in % of height. a: width ÷ height. k: btn | stick | dpad | pedal.
+  const B = (id, label, x, y, s, extra = {}) => ({ k: 'btn', id, label, x, y, s, shape: 'circle', ...extra });
+  const pill = (id, label, x, y, s = 11, a = 2) => B(id, label, x, y, s, { a, shape: 'round' });
+  const face = (cx, cy, s, labels, colors, r = 16) => [
+    B(labels[0][0], labels[0][1], cx, cy, s, { dy: -r, color: colors[0] }),
+    B(labels[1][0], labels[1][1], cx, cy, s, { dx: -r, color: colors[1] }),
+    B(labels[2][0], labels[2][1], cx, cy, s, { dx:  r, color: colors[2] }),
+    B(labels[3][0], labels[3][1], cx, cy, s, { dy:  r, color: colors[3] }),
+  ];
+  const XBOX_C = ['#f2c94c', '#4c8dff', '#ef5b5b', '#3ecf8e'];
+  const PS_C = ['#3ecf8e', '#f28fd0', '#ef5b5b', '#6aa8ff'];
+
+  const PRESETS = {
+    xbox: { name: 'Xbox', note: 'offset sticks', controls: () => [
+      pill('LT', 'LT', 9, 9), pill('LB', 'LB', 25, 9), pill('RB', 'RB', 75, 9), pill('RT', 'RT', 91, 9),
+      { k: 'stick', id: 'L', x: 16, y: 44, s: 36 },
+      { k: 'dpad', id: 'D', x: 33, y: 78, s: 30 },
+      ...face(84, 44, 15, [['Y', 'Y'], ['X', 'X'], ['B', 'B'], ['A', 'A']], XBOX_C),
+      { k: 'stick', id: 'R', x: 67, y: 78, s: 30 },
+      pill('BACK', '⧉', 43, 30, 9, 1.7), pill('START', '≡', 57, 30, 9, 1.7),
+      B('LS', 'L3', 44, 50, 9), B('RS', 'R3', 56, 50, 9),
+    ]},
+    ps: { name: 'PlayStation', note: 'level sticks', controls: () => [
+      pill('LT', 'L2', 9, 9), pill('LB', 'L1', 25, 9), pill('RB', 'R1', 75, 9), pill('RT', 'R2', 91, 9),
+      { k: 'dpad', id: 'D', x: 16, y: 44, s: 34 },
+      ...face(84, 44, 15, [['Y', '△'], ['X', '□'], ['B', '○'], ['A', '✕']], PS_C),
+      { k: 'stick', id: 'L', x: 34, y: 78, s: 30 },
+      { k: 'stick', id: 'R', x: 66, y: 78, s: 30 },
+      pill('BACK', 'Share', 41, 30, 9, 2), pill('START', 'Options', 59, 30, 9, 2.4),
+      B('LS', 'L3', 44, 50, 9), B('RS', 'R3', 56, 50, 9),
+    ]},
+    nintendo: { name: 'Switch style', note: 'A on the right', controls: () => [
+      pill('LT', 'ZL', 9, 9), pill('LB', 'L', 25, 9), pill('RB', 'R', 75, 9), pill('RT', 'ZR', 91, 9),
+      { k: 'stick', id: 'L', x: 16, y: 44, s: 36 },
+      { k: 'dpad', id: 'D', x: 33, y: 78, s: 30 },
+      ...face(84, 44, 15, [['Y', 'X'], ['X', 'Y'], ['B', 'A'], ['A', 'B']], ['#ddd', '#ddd', '#ddd', '#ddd']),
+      { k: 'stick', id: 'R', x: 67, y: 78, s: 30 },
+      B('BACK', '−', 43, 30, 9), B('START', '+', 57, 30, 9),
+      B('LS', 'L3', 44, 50, 9), B('RS', 'R3', 56, 50, 9),
+    ]},
+    retro: { name: 'Retro', note: 'D-pad + 2 buttons', controls: () => [
+      { k: 'dpad', id: 'D', x: 20, y: 58, s: 46 },
+      B('B', 'B', 73, 64, 22, { color: '#c8102e' }), B('A', 'A', 89, 52, 22, { color: '#c8102e' }),
+      pill('BACK', 'SELECT', 42, 74, 8, 2.6), pill('START', 'START', 58, 74, 8, 2.6),
+    ]},
+    fighter: { name: 'Fighter', note: '6 attack buttons', controls: () => [
+      { k: 'stick', id: 'L', x: 18, y: 58, s: 46 },
+      B('X', 'LP', 64, 42, 17), B('Y', 'MP', 77, 37, 17), B('RB', 'HP', 90, 37, 17),
+      B('A', 'LK', 62, 74, 17), B('B', 'MK', 75, 69, 17), B('RT', 'HK', 88, 69, 17),
+      pill('LB', 'LB', 9, 9), pill('LT', 'LT', 25, 9),
+      pill('BACK', '⧉', 43, 30, 9, 1.7), pill('START', '≡', 57, 30, 9, 1.7),
+    ]},
+    racing: { name: 'Racing', note: 'gas + brake pedals', controls: () => [
+      { k: 'stick', id: 'L', x: 19, y: 58, s: 50, label: 'STEER' },
+      { k: 'pedal', id: 'LT', label: 'BRAKE', x: 72, y: 60, s: 62, a: 0.55 },
+      { k: 'pedal', id: 'RT', label: 'GAS', x: 89, y: 60, s: 62, a: 0.55 },
+      B('X', 'X', 44, 60, 12, { color: XBOX_C[1] }), B('Y', 'Y', 56, 60, 12, { color: XBOX_C[0] }),
+      B('A', 'A', 44, 82, 12, { color: XBOX_C[3] }), B('B', 'B', 56, 82, 12, { color: XBOX_C[2] }),
+      pill('LB', 'LB', 9, 9), pill('RB', 'RB', 91, 9),
+      pill('BACK', '⧉', 43, 30, 9, 1.7), pill('START', '≡', 57, 30, 9, 1.7),
+    ]},
+  };
+
+  const THEMES = { midnight: 'Midnight', neon: 'Neon', light: 'Light', retro: 'Retro grey', ocean: 'Ocean', lava: 'Lava' };
+
+  // Every control that can be added in the editor.
+  const CATALOG = {
+    L: { k: 'stick', s: 32 }, R: { k: 'stick', s: 30 }, D: { k: 'dpad', s: 30 },
+    A: { k: 'btn', label: 'A', s: 15, shape: 'circle' }, B: { k: 'btn', label: 'B', s: 15, shape: 'circle' },
+    X: { k: 'btn', label: 'X', s: 15, shape: 'circle' }, Y: { k: 'btn', label: 'Y', s: 15, shape: 'circle' },
+    LB: { k: 'btn', label: 'LB', s: 11, a: 2, shape: 'round' }, RB: { k: 'btn', label: 'RB', s: 11, a: 2, shape: 'round' },
+    LT: { k: 'btn', label: 'LT', s: 11, a: 2, shape: 'round' }, RT: { k: 'btn', label: 'RT', s: 11, a: 2, shape: 'round' },
+    START: { k: 'btn', label: '≡', s: 9, a: 1.7, shape: 'round' }, BACK: { k: 'btn', label: '⧉', s: 9, a: 1.7, shape: 'round' },
+    LS: { k: 'btn', label: 'L3', s: 9, shape: 'circle' }, RS: { k: 'btn', label: 'R3', s: 9, shape: 'circle' },
+    'LT pedal': { k: 'pedal', id: 'LT', label: 'BRAKE', s: 60, a: 0.55 }, 'RT pedal': { k: 'pedal', id: 'RT', label: 'GAS', s: 60, a: 0.55 },
+  };
+
+  // ---------------------------------------------------------------- state
+  const store = {
+    get(k, d) { try { const v = localStorage.getItem('pp.' + k); return v ? JSON.parse(v) : d; } catch { return d; } },
+    set(k, v) { try { localStorage.setItem('pp.' + k, JSON.stringify(v)); } catch {} },
+  };
+  const prefs = Object.assign({ preset: 'xbox', theme: 'midnight', scale: 1, opacity: 1, vibrate: true }, store.get('prefs', {}));
+  let controls = loadLayout();
+  function loadLayout() { return store.get('layout.' + prefs.preset, null) || PRESETS[prefs.preset].controls(); }
+  function saveLayout() { store.set('layout.' + prefs.preset, controls); }
+  function savePrefs() { store.set('prefs', prefs); }
+
+  // ---------------------------------------------------------------- connection
+  const dot = document.getElementById('dot'), statusText = document.getElementById('statusText');
+  const pingEl = document.getElementById('ping'), badge = document.getElementById('badge');
+  let ws = null, serverMode = '', lastHeard = 0, retryTimer = 0, drops = 0, stopped = false;
+  let pingSent = 0, rtt = null, me = null, laptop = null;
+  // What is held right now, so it can be sent again after a reconnect.
+  const live = { b: {}, s: {} };
+  // This phone's player id: the laptop uses it to give you back the same player after a drop.
+  let pid = store.get('pid', null);
+  if (!pid) { pid = Math.random().toString(36).slice(2) + Date.now().toString(36); store.set('pid', pid); }
+  let myName = store.get('name', '');
+
+  // Every address this laptop has (Wi-Fi, its hotspot, USB cable). If one path dies we try the next.
+  let addrs = store.get('addrs', []), hostIdx = 0, failsHere = 0, connStart = 0, spare = null, curHost = location.hostname;
+  const hosts = () => [location.hostname, ...addrs.filter(a => a !== location.hostname)];
+  const detach = (s) => { if (!s) return; s.onclose = s.onerror = s.onmessage = s.onopen = null; try { s.close(); } catch {} };
+
+  function connect() {
+    clearTimeout(retryTimer);
+    if (stopped || !myName) return;
+    // Make before break: keep the old link (if it still works) until the new one is ready.
+    if (ws && ws.readyState === 1) { detach(spare); spare = ws; } else detach(ws);
+    const list = hosts(); curHost = list[hostIdx % list.length];
+    const sock = new WebSocket(`ws://${curHost}:8765`);
+    ws = sock; connStart = performance.now();
+    if (!spare) statusText.textContent = drops ? 'reconnecting…' : 'connecting…';
+    sock.onopen = () => {
+      lastHeard = performance.now();
+      raw({ t: 'hello', pid, name: myName });
+      // a seamless switch keeps what you're holding; a real reconnect starts clean
+      if (!(spare && spare.readyState === 1)) raw({ t: 'r' });
+      resend();
+    };
+    sock.onmessage = (e) => {
+      lastHeard = performance.now();
+      let m; try { m = JSON.parse(e.data); } catch { return; }
+      if (m.t === 'p') { rtt = performance.now() - pingSent; showPing(); return; }
+      if (m.slot) {
+        me = m; serverMode = m.mode; updateModeRow();
+        if (ws === sock) { detach(spare); spare = null; failsHere = 0; }
+        if (Array.isArray(m.addrs)) { addrs = m.addrs; store.set('addrs', addrs); }
+        dot.classList.add('ok');
+        statusText.textContent = curHost !== location.hostname ? `via ${curHost}` : '';
+        badge.textContent = `P${m.slot} ${m.name}`; badge.style.background = m.color;
+        document.getElementById('meBadge').innerHTML = `<span class="pbadge" style="background:${m.color}">Player ${m.slot}</span>`;
+      }
+      if (m.full) return stop(`This laptop already has ${m.max} players. Ask the host to remove one, then try again.`);
+      if (m.kicked) return stop('The laptop removed you from the game.');
+      if (m.resync) resend();
+      if ('rumble' in m && prefs.vibrate && navigator.vibrate) navigator.vibrate(m.rumble ? 2000 : 0);
+    };
+    sock.onclose = sock.onerror = () => {
+      if (ws !== sock || stopped) return;
+      failed();
+    };
+  }
+
+  // A link failed or never opened: after two misses on one address, try the laptop's next one.
+  function failed() {
+    if (++failsHere >= 2) { failsHere = 0; hostIdx++; }
+    if (!spare || spare.readyState !== 1) {
+      drops++; dot.classList.remove('ok'); statusText.textContent = 'reconnecting…'; pingEl.textContent = '';
+    }
+    clearTimeout(retryTimer);
+    retryTimer = setTimeout(connect, 300);
+  }
+
+  function stop(why) {
+    stopped = true;
+    detach(ws); detach(spare); ws = spare = null;
+    dot.classList.remove('ok'); badge.textContent = ''; statusText.textContent = 'not playing'; pingEl.textContent = '';
+    openJoin('Not playing', why);
+  }
+
+  function showPing() {
+    const ms = Math.round(rtt);
+    pingEl.textContent = ms + ' ms';
+    pingEl.style.color = ms < 40 ? '#3ecf8e' : ms < 100 ? '#f2c94c' : '#ef5b5b';
+  }
+
+  // Heartbeat every second. If the laptop is silent for 4 s, open a fresh link in the
+  // background (the old one keeps working meanwhile, if it still can).
+  setInterval(() => {
+    if (stopped || !myName || !ws) return;
+    const now = performance.now();
+    if (ws.readyState === 0 && now - connStart > 3000) { const s = ws; ws = null; detach(s); failed(); return; }
+    if (ws.readyState !== 1 && !(spare && spare.readyState === 1)) return;
+    pingSent = now;
+    raw({ t: 'p', rtt: rtt == null ? null : Math.round(rtt) });
+    if (ws.readyState === 1 && now - lastHeard > 4000) { lastHeard = now; connect(); }
+  }, 1000);
+  document.addEventListener('visibilitychange', () => {
+    if (document.visibilityState === 'visible') { keepAwake(); if (!stopped && (!ws || ws.readyState !== 1)) connect(); }
+  });
+
+  // ---------------------------------------------------------------- join screen + laptops
+  const joinEl = document.getElementById('join'), joinName = document.getElementById('joinName');
+  const esc = (s) => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  function describe(d) {
+    const free = d.max - d.players.filter(p => p.online).length;
+    return `<b>${esc(d.name)}</b>` +
+      (d.ssid ? ` · Wi-Fi <b>${esc(d.ssid)}</b>${d.signal ? ' ' + esc(d.signal) : ''}` : ' · not on Wi-Fi') +
+      ` · ${d.players.length ? d.players.map(p => `<span style="color:${p.color}">P${p.slot} ${esc(p.name)}</span>`).join(', ') : 'no players yet'}` +
+      ` · ${free > 0 ? free + ' free' : 'full'}`;
+  }
+  async function loadLaptop() {
+    try {
+      laptop = await (await fetch('/info', { cache: 'no-store' })).json();
+      const txt = 'Laptop: ' + describe(laptop) + (laptop.ssid ? `<br>Your phone must be on Wi-Fi “${esc(laptop.ssid)}” too.` : '');
+      document.getElementById('joinLaptop').innerHTML = txt;
+      document.getElementById('laptopNow').innerHTML = txt;
+    } catch {
+      document.getElementById('joinLaptop').textContent = 'Can’t reach the laptop. Check that Erepad is running and you are on the same Wi-Fi.';
+    }
+  }
+  function openJoin(title, note) {
+    document.getElementById('joinTitle').textContent = title;
+    document.getElementById('joinNote').textContent = note || '';
+    document.getElementById('joinBtn').textContent = stopped ? 'Join again' : 'Join';
+    joinName.value = myName;
+    joinEl.classList.add('open');
+    loadLaptop();
+  }
+  document.getElementById('joinBtn').addEventListener('click', () => {
+    myName = joinName.value.trim().slice(0, 16) || 'Player';
+    store.set('name', myName);
+    joinEl.classList.remove('open');
+    stopped = false; drops = 0;
+    connect();
+  });
+  joinName.addEventListener('keydown', (e) => { if (e.key === 'Enter') document.getElementById('joinBtn').click(); });
+
+  const nameInput = document.getElementById('nameInput');
+  nameInput.addEventListener('change', () => {
+    myName = nameInput.value.trim().slice(0, 16) || 'Player';
+    store.set('name', myName); raw({ t: 'n', name: myName });
+  });
+
+  // Look for other laptops running Erepad on the same network (same first three numbers of the address).
+  document.getElementById('scanBtn').addEventListener('click', async () => {
+    const list = document.getElementById('laptopList'), btn = document.getElementById('scanBtn');
+    const m = location.hostname.match(/^(\d+\.\d+\.\d+)\.(\d+)$/);
+    if (!m) { list.innerHTML = '<div class="laptop">Open this page using the laptop’s number address (like 192.168.1.20:8000) to scan.</div>'; return; }
+    btn.disabled = true; list.innerHTML = '';
+    const found = [];
+    const ips = Array.from({ length: 254 }, (_, i) => `${m[1]}.${i + 1}`);
+    let done = 0;
+    const probe = async (ip) => {
+      const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 1500);
+      try {
+        const d = await (await fetch(`http://${ip}:8000/info`, { signal: ctl.signal, cache: 'no-store' })).json();
+        if (d.app === 'erepad') { found.push({ ip, d }); draw(); }
+      } catch {} finally { clearTimeout(t); btn.textContent = `🔍 Searching… ${Math.round(++done / 2.54)}%`; }
+    };
+    const draw = () => {
+      list.innerHTML = found.sort((a, b) => a.ip.localeCompare(b.ip, undefined, { numeric: true })).map(({ ip, d }) => {
+        const cur = ip === location.hostname;
+        return `<div class="lap ${cur ? 'cur' : ''}"><div class="what">${describe(d)}<br>${ip}</div>${cur ? '<span>connected</span>' : `<button data-go="${ip}">Connect</button>`}</div>`;
+      }).join('');
+    };
+    for (let i = 0; i < ips.length; i += 40) await Promise.all(ips.slice(i, i + 40).map(probe));
+    btn.disabled = false; btn.textContent = `🔍 Find laptops on this Wi-Fi (${found.length} found)`;
+    if (!found.length) list.innerHTML = '<div class="laptop">No laptops found. Check that Erepad is running on it and both are on the same Wi-Fi.</div>';
+  });
+  document.getElementById('laptopList').addEventListener('click', (e) => {
+    const ip = e.target.dataset?.go; if (ip) location.href = `http://${ip}:8000/`;
+  });
+
+  function resend() {
+    for (const [id, v] of Object.entries(live.b)) raw({ t: 'b', id, v });
+    for (const o of Object.values(live.s)) raw(o);
+  }
+  const raw = (o) => {
+    const s = (ws && ws.readyState === 1) ? ws : (spare && spare.readyState === 1) ? spare : null;
+    if (s) s.send(JSON.stringify(o));
+  };
+  function send(o) {
+    if (o.t === 'b') { if (o.v > 0) live.b[o.id] = o.v; else delete live.b[o.id]; }
+    else if (o.t === 's') { if (o.x || o.y) live.s[o.id] = o; else delete live.s[o.id]; }
+    else if (o.t === 'r') { live.b = {}; live.s = {}; }
+    raw(o);
+  }
+
+  // Keep the phone screen on. The proper way (Wake Lock) only works on https pages, so we
+  // also play a tiny, silent, invisible video: phones keep the screen on while a video plays.
+  let wakeLock = null, awakeVid = null;
+  async function keepAwake() {
+    try { if (navigator.wakeLock && !wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.onrelease = () => { wakeLock = null; }; } } catch {}
+    try {
+      if (!awakeVid) {
+        const c = document.createElement('canvas'); c.width = c.height = 16;
+        const g = c.getContext('2d'); let f = 0;
+        setInterval(() => { g.fillStyle = (f++ & 1) ? '#000' : '#010101'; g.fillRect(0, 0, 16, 16); }, 500);
+        awakeVid = document.createElement('video');
+        awakeVid.muted = true; awakeVid.playsInline = true; awakeVid.setAttribute('playsinline', ''); awakeVid.loop = true;
+        Object.assign(awakeVid.style, { position: 'fixed', left: '0', bottom: '0', width: '16px', height: '16px', opacity: '0.01', pointerEvents: 'none', zIndex: '-1' });
+        awakeVid.srcObject = c.captureStream(2);
+        document.body.appendChild(awakeVid);
+      }
+      await awakeVid.play();
+    } catch {}
+  }
+  document.addEventListener('pointerdown', keepAwake);
+  // Fast-moving values (sticks, pedals) are sent at most every 16 ms, always ending on the latest value.
+  const throttles = {};
+  function sendLatest(key, o) {
+    const t = throttles[key] || (throttles[key] = { last: 0, timer: 0, val: null });
+    t.val = o;
+    const now = performance.now();
+    if (now - t.last >= 16) { t.last = now; send(o); t.val = null; }
+    else if (!t.timer) t.timer = setTimeout(() => { t.timer = 0; t.last = performance.now(); if (t.val) send(t.val); t.val = null; }, 16);
+  }
+  const buzz = () => { if (prefs.vibrate && navigator.vibrate) navigator.vibrate(12); };
+
+  // ---------------------------------------------------------------- render
+  const stage = document.getElementById('stage');
+  let editing = false, selected = -1;
+
+  function geom(c) {
+    const W = innerWidth, H = innerHeight;
+    const h = c.s / 100 * H * prefs.scale;
+    return { cx: c.x / 100 * W + (c.dx || 0) / 100 * H * prefs.scale, cy: c.y / 100 * H + (c.dy || 0) / 100 * H * prefs.scale, w: h * (c.a || 1), h };
+  }
+
+  function render() {
+    // Rebuilding drops the old elements, so let go of anything still held first.
+    if (stage.childElementCount) send({ t: 'r' });
+    document.body.className = 't-' + prefs.theme + (editing ? ' editing' : '') + (prefs.view === 'mouse' && !editing ? ' mousemode' : '');
+    document.querySelector('meta[name=theme-color]').content = getComputedStyle(document.body).getPropertyValue('--bg').trim();
+    stage.innerHTML = '';
+    stage.style.opacity = prefs.opacity;
+    controls.forEach((c, i) => {
+      const g = geom(c);
+      const el = document.createElement('div');
+      el.className = 'ctl ' + c.k + (c.k === 'btn' ? ' ' + (c.shape || 'circle') : '') + (editing && i === selected ? ' sel' : '');
+      Object.assign(el.style, { left: g.cx + 'px', top: g.cy + 'px', width: g.w + 'px', height: g.h + 'px', fontSize: Math.max(11, Math.min(g.h, g.w) * (c.k === 'btn' ? 0.32 : c.k === 'pedal' ? 0.22 : 0.13)) + 'px' });
+      if (c.color) { el.style.color = c.color; if (c.k !== 'btn') el.style.borderColor = c.color; }
+      if (c.k === 'btn') el.textContent = c.label ?? c.id;
+      if (c.k === 'stick') el.innerHTML = `<div class="knob">${c.label ?? ''}</div>`;
+      if (c.k === 'dpad') el.innerHTML = '<div class="hub"></div><div class="arm u">▲</div><div class="arm d">▼</div><div class="arm l">◀</div><div class="arm r">▶</div>';
+      if (c.k === 'pedal') el.innerHTML = `<div class="fill"></div><span>${c.label ?? c.id}</span>`;
+      el.dataset.i = i;
+      stage.appendChild(el);
+      if (editing) bindEdit(el, i); else ({ btn: bindButton, stick: bindStick, dpad: bindDpad, pedal: bindPedal })[c.k](el, c);
+    });
+    refreshEditbar();
+  }
+
+  // ---------------------------------------------------------------- play handlers
+  function bindButton(el, c) {
+    const fingers = new Set();
+    el.addEventListener('pointerdown', (e) => {
+      e.preventDefault(); el.setPointerCapture?.(e.pointerId);
+      if (!fingers.size) { el.classList.add('on'); send({ t: 'b', id: c.id, v: 1 }); buzz(); }
+      fingers.add(e.pointerId);
+    });
+    const up = (e) => { if (fingers.delete(e.pointerId) && !fingers.size) { el.classList.remove('on'); send({ t: 'b', id: c.id, v: 0 }); } };
+    ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(ev => el.addEventListener(ev, up));
+  }
+
+  function bindStick(el, c) {
+    const knob = el.querySelector('.knob');
+    let pid = null, cx = 0, cy = 0, r = 1;
+    const move = (e) => {
+      if (e.pointerId !== pid) return;
+      let x = (e.clientX - cx) / r, y = (e.clientY - cy) / r;
+      const len = Math.hypot(x, y); if (len > 1) { x /= len; y /= len; }
+      knob.style.transform = `translate(${x * r * 0.6}px, ${y * r * 0.6}px)`;
+      sendLatest(c.id, { t: 's', id: c.id, x: +x.toFixed(3), y: +y.toFixed(3) });
+    };
+    el.addEventListener('pointerdown', (e) => {
+      e.preventDefault(); if (pid !== null) return;
+      pid = e.pointerId; el.setPointerCapture?.(pid);
+      const b = el.getBoundingClientRect(); cx = b.left + b.width / 2; cy = b.top + b.height / 2; r = b.width / 2;
+      el.classList.add('on'); buzz(); move(e);
+    });
+    el.addEventListener('pointermove', move);
+    const end = (e) => {
+      if (e.pointerId !== pid) return;
+      pid = null; el.classList.remove('on'); knob.style.transform = '';
+      sendLatest(c.id, { t: 's', id: c.id, x: 0, y: 0 });
+    };
+    ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(ev => el.addEventListener(ev, end));
+  }
+
+  // One finger can roll around the D-pad, including diagonals.
+  function bindDpad(el) {
+    const arms = { UP: el.querySelector('.u'), DOWN: el.querySelector('.d'), LEFT: el.querySelector('.l'), RIGHT: el.querySelector('.r') };
+    const held = new Set();
+    let pid = null;
+    const apply = (want) => {
+      for (const k of Object.keys(arms)) {
+        const on = want.has(k);
+        if (on && !held.has(k)) { held.add(k); arms[k].classList.add('on'); send({ t: 'b', id: k, v: 1 }); buzz(); }
+        if (!on && held.has(k)) { held.delete(k); arms[k].classList.remove('on'); send({ t: 'b', id: k, v: 0 }); }
+      }
+    };
+    const move = (e) => {
+      if (e.pointerId !== pid) return;
+      const b = el.getBoundingClientRect();
+      const x = (e.clientX - b.left - b.width / 2) / (b.width / 2), y = (e.clientY - b.top - b.height / 2) / (b.height / 2);
+      const len = Math.hypot(x, y), want = new Set();
+      if (len > 0.18) {
+        const ux = x / len, uy = y / len;
+        if (uy < -0.38) want.add('UP'); if (uy > 0.38) want.add('DOWN');
+        if (ux < -0.38) want.add('LEFT'); if (ux > 0.38) want.add('RIGHT');
+      }
+      apply(want);
+    };
+    el.addEventListener('pointerdown', (e) => { e.preventDefault(); if (pid !== null) return; pid = e.pointerId; el.setPointerCapture?.(pid); move(e); });
+    el.addEventListener('pointermove', move);
+    const end = (e) => { if (e.pointerId === pid) { pid = null; apply(new Set()); } };
+    ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(ev => el.addEventListener(ev, end));
+  }
+
+  // Pressure by height: finger near the top = full, near the bottom = light.
+  function bindPedal(el, c) {
+    const fill = el.querySelector('.fill');
+    let pid = null;
+    const move = (e) => {
+      if (e.pointerId !== pid) return;
+      const b = el.getBoundingClientRect();
+      const v = Math.max(0.2, Math.min(1, 1 - (e.clientY - b.top) / b.height + 0.1));
+      fill.style.height = (v * 100) + '%';
+      sendLatest(c.id, { t: 'b', id: c.id, v: +v.toFixed(3) });
+    };
+    el.addEventListener('pointerdown', (e) => { e.preventDefault(); if (pid !== null) return; pid = e.pointerId; el.setPointerCapture?.(pid); buzz(); move(e); });
+    el.addEventListener('pointermove', move);
+    const end = (e) => { if (e.pointerId === pid) { pid = null; fill.style.height = '0'; sendLatest(c.id, { t: 'b', id: c.id, v: 0 }); } };
+    ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(ev => el.addEventListener(ev, end));
+  }
+
+  // ---------------------------------------------------------------- editor
+  const editbar = document.getElementById('editbar');
+  const colorPick = document.getElementById('colorPick');
+  const addSel = document.getElementById('addSel');
+
+  function bindEdit(el, i) {
+    el.addEventListener('pointerdown', (e) => {
+      e.preventDefault(); el.setPointerCapture?.(e.pointerId);
+      if (selected !== i) { selected = i; document.querySelectorAll('.ctl.sel').forEach(n => n.classList.remove('sel')); el.classList.add('sel'); refreshEditbar(); }
+      const c = controls[i], g = geom(c);
+      const offX = e.clientX - g.cx, offY = e.clientY - g.cy;
+      const H = innerHeight, W = innerWidth;
+      const mv = (ev) => {
+        const ncx = ev.clientX - offX, ncy = ev.clientY - offY;
+        c.x = Math.max(0, Math.min(100, (ncx - (c.dx || 0) / 100 * H * prefs.scale) / W * 100));
+        c.y = Math.max(0, Math.min(100, (ncy - (c.dy || 0) / 100 * H * prefs.scale) / H * 100));
+        const ng = geom(c); el.style.left = ng.cx + 'px'; el.style.top = ng.cy + 'px';
+      };
+      const up = () => { el.removeEventListener('pointermove', mv); saveLayout(); };
+      el.addEventListener('pointermove', mv);
+      el.addEventListener('pointerup', up, { once: true });
+      el.addEventListener('pointercancel', up, { once: true });
+    });
+  }
+
+  function refreshEditbar() {
+    const c = controls[selected];
+    document.getElementById('selname').textContent = c ? (c.label || c.id) + (c.k === 'btn' ? '' : ' ' + c.k) : 'tap a control';
+    colorPick.value = (c && /^#[0-9a-f]{6}$/i.test(c.color || '')) ? c.color : '#ffffff';
+    const present = new Set(controls.map(c => c.k === 'pedal' ? c.id + ' pedal' : c.id));
+    addSel.innerHTML = '<option value="">+ add…</option>' + Object.keys(CATALOG).filter(k => !present.has(k)).map(k => `<option>${k}</option>`).join('');
+  }
+
+  editbar.addEventListener('click', (e) => {
+    const act = e.target.dataset?.ed; if (!act) return;
+    const c = controls[selected];
+    if (act === 'flip') { editbar.classList.toggle('bottom'); return; }
+    if (act === 'done') { editing = false; selected = -1; render(); return; }
+    if (act === 'reset') { if (confirm('Reset this pad style to its default layout?')) { controls = PRESETS[prefs.preset].controls(); selected = -1; saveLayout(); render(); } return; }
+    if (!c) return;
+    if (act === 'bigger') c.s = Math.min(90, c.s * 1.1);
+    if (act === 'smaller') c.s = Math.max(5, c.s / 1.1);
+    if (act === 'wide') c.a = Math.min(5, (c.a || 1) * 1.15);
+    if (act === 'narrow') c.a = Math.max(0.3, (c.a || 1) / 1.15);
+    if (act === 'shape' && c.k === 'btn') c.shape = { circle: 'round', round: 'square', square: 'circle' }[c.shape || 'circle'];
+    if (act === 'rename' && (c.k === 'btn' || c.k === 'pedal' || c.k === 'stick')) { const v = prompt('Label for this control', c.label ?? c.id); if (v !== null) c.label = v.slice(0, 10); }
+    if (act === 'hide') { controls.splice(selected, 1); selected = -1; }
+    saveLayout(); render();
+  });
+  colorPick.addEventListener('input', () => { const c = controls[selected]; if (c) { c.color = colorPick.value; saveLayout(); render(); } });
+  addSel.addEventListener('change', () => {
+    const key = addSel.value; if (!key) return;
+    const t = CATALOG[key];
+    controls.push({ id: key, ...t, x: 50, y: 55 });
+    selected = controls.length - 1; saveLayout(); render();
+  });
+
+  // ---------------------------------------------------------------- settings menu
+  const menu = document.getElementById('menu');
+  const presetGrid = document.getElementById('presetGrid'), themeGrid = document.getElementById('themeGrid');
+  function updateModeRow() {
+    document.getElementById('modeRow').textContent = serverMode
+      ? (serverMode === 'xbox' ? `Laptop sees this phone as Xbox controller ${me ? me.slot : ''}.` : 'Laptop gets keyboard + mouse input (all phones share the same keys).') : '';
+  }
+  function fillMenu() {
+    presetGrid.innerHTML = Object.entries(PRESETS).map(([k, p]) =>
+      `<button class="choice ${k === prefs.preset ? 'cur' : ''}" data-p="${k}">${p.name}<small>${p.note}${store.get('layout.' + k, null) ? ' · edited' : ''}</small></button>`).join('');
+    themeGrid.innerHTML = Object.entries(THEMES).map(([k, n]) =>
+      `<button class="choice ${k === prefs.theme ? 'cur' : ''}" data-t="${k}">${n}</button>`).join('');
+    document.getElementById('scale').value = prefs.scale;
+    document.getElementById('opacity').value = prefs.opacity;
+    document.getElementById('vibrate').checked = prefs.vibrate;
+    nameInput.value = myName;
+    updateModeRow();
+    loadLaptop();
+  }
+  presetGrid.addEventListener('click', (e) => { const k = e.target.closest('[data-p]')?.dataset.p; if (k) { prefs.preset = k; savePrefs(); controls = loadLayout(); render(); fillMenu(); } });
+  themeGrid.addEventListener('click', (e) => { const k = e.target.closest('[data-t]')?.dataset.t; if (k) { prefs.theme = k; savePrefs(); render(); fillMenu(); } });
+  document.getElementById('scale').addEventListener('input', (e) => { prefs.scale = +e.target.value; savePrefs(); render(); });
+  document.getElementById('opacity').addEventListener('input', (e) => { prefs.opacity = +e.target.value; savePrefs(); render(); });
+  document.getElementById('vibrate').addEventListener('change', (e) => { prefs.vibrate = e.target.checked; savePrefs(); });
+  document.getElementById('openMenu').addEventListener('click', () => { fillMenu(); menu.classList.add('open'); });
+  document.getElementById('closeMenu').addEventListener('click', () => menu.classList.remove('open'));
+  document.getElementById('edit').addEventListener('click', () => { menu.classList.remove('open'); editing = true; selected = -1; render(); });
+  document.getElementById('mirror').addEventListener('click', () => {
+    controls.forEach(c => { c.x = 100 - c.x; if (c.dx) c.dx = -c.dx; });
+    saveLayout(); render();
+  });
+  document.getElementById('fs').addEventListener('click', async () => {
+    try { await document.documentElement.requestFullscreen(); await screen.orientation?.lock?.('landscape'); } catch {}
+  });
+
+  // When the screen size changes (browser bar shows/hides, full screen), only move the
+  // controls. Rebuilding them would cut off any finger that is holding a button.
+  function place() {
+    stage.querySelectorAll('.ctl').forEach(el => {
+      const c = controls[+el.dataset.i]; if (!c) return;
+      const g = geom(c);
+      Object.assign(el.style, { left: g.cx + 'px', top: g.cy + 'px', width: g.w + 'px', height: g.h + 'px' });
+    });
+  }
+  addEventListener('resize', () => (editing ? render() : place()));
+  // ---------------------------------------------------------------- wireless mouse
+  if (prefs.msens == null) prefs.msens = 1.4;
+  const viewBtn = document.getElementById('viewBtn');
+  const setView = (v) => {
+    prefs.view = v; savePrefs();
+    viewBtn.textContent = v === 'mouse' ? '🎮 Pad' : '🖱 Mouse';
+    if (v !== 'mouse') document.getElementById('kbd').blur();
+    document.querySelectorAll('#keys .on').forEach(b => b.classList.remove('on'));
+    send({ t: 'r' });
+    render();
+  };
+  viewBtn.addEventListener('click', () => setView(prefs.view === 'mouse' ? 'pad' : 'mouse'));
+  viewBtn.textContent = prefs.view === 'mouse' ? '🎮 Pad' : '🖱 Mouse';
+
+  const msens = document.getElementById('msens'), minvert = document.getElementById('minvert');
+  msens.value = prefs.msens; minvert.checked = !!prefs.minvert;
+  msens.addEventListener('input', () => { prefs.msens = +msens.value; savePrefs(); });
+  minvert.addEventListener('change', () => { prefs.minvert = minvert.checked; savePrefs(); });
+
+  // Movement and scrolling are added up and sent once per screen frame.
+  let accX = 0, accY = 0, wheelY = 0, wheelX = 0;
+  (function flush() {
+    const dx = Math.trunc(accX), dy = Math.trunc(accY);
+    if (dx || dy) { raw({ t: 'm', dx, dy }); accX -= dx; accY -= dy; }
+    const wy = Math.trunc(wheelY), wx = Math.trunc(wheelX);
+    if (wy || wx) { raw({ t: 'w', dy: wy, dx: wx }); wheelY -= wy; wheelX -= wx; }
+    requestAnimationFrame(flush);
+  })();
+  const mbtn = (b, v) => raw({ t: 'mb', b, v });
+  const click = (b) => { mbtn(b, 1); mbtn(b, 0); buzz(); };
+  const SCROLL_K = 5;
+  const scrollBy = (fingerDy, fingerDx = 0) => {
+    const s = prefs.minvert ? -1 : 1;
+    wheelY += fingerDy * SCROLL_K * s; wheelX -= fingerDx * SCROLL_K * s;
+  };
+
+  // Touchpad gestures, like a laptop touchpad.
+  const tpad = document.getElementById('tpad');
+  const pts = new Map();
+  let maxPts = 0, downAt = 0, travel = 0, lastTap = 0, dragging = false;
+  tpad.addEventListener('pointerdown', (e) => {
+    e.preventDefault(); tpad.setPointerCapture?.(e.pointerId);
+    pts.set(e.pointerId, { x: e.clientX, y: e.clientY, t: e.timeStamp });
+    if (pts.size === 1) {
+      downAt = performance.now(); travel = 0; maxPts = 1;
+      // tap, then press again and hold: drag (hold the left button)
+      if (downAt - lastTap < 280) { dragging = true; mbtn('left', 1); }
+    } else maxPts = Math.max(maxPts, pts.size);
+    tpad.classList.add('on');
+  });
+  tpad.addEventListener('pointermove', (e) => {
+    const p = pts.get(e.pointerId); if (!p) return;
+    const dx = e.clientX - p.x, dy = e.clientY - p.y, dt = Math.max(1, e.timeStamp - p.t);
+    p.x = e.clientX; p.y = e.clientY; p.t = e.timeStamp;
+    travel += Math.abs(dx) + Math.abs(dy);
+    if (pts.size === 1) {
+      // pointer acceleration: slow finger = precise, fast flick = far
+      const speed = Math.hypot(dx, dy) / dt; // px per ms
+      const gain = prefs.msens * (0.7 + Math.min(2.6, speed * 1.1));
+      accX += dx * gain; accY += dy * gain;
+    } else if (pts.size === 2) {
+      scrollBy(dy / 2, dx / 2); // each of the two fingers adds half
+    }
+  });
+  const tEnd = (e) => {
+    if (!pts.delete(e.pointerId)) return;
+    if (pts.size) return;
+    tpad.classList.remove('on');
+    const quick = performance.now() - downAt < 230 && travel < 14;
+    if (dragging) { mbtn('left', 0); dragging = false; lastTap = 0; return; }
+    if (!quick) return;
+    if (maxPts === 1) { click('left'); lastTap = performance.now(); }
+    else if (maxPts === 2) click('right');
+    else click('middle');
+  };
+  ['pointerup', 'pointercancel'].forEach(ev => tpad.addEventListener(ev, tEnd));
+
+  // Scroll strip: one finger up/down
+  const strip = document.getElementById('strip');
+  let stripY = null;
+  strip.addEventListener('pointerdown', (e) => { e.preventDefault(); strip.setPointerCapture?.(e.pointerId); stripY = e.clientY; strip.classList.add('on'); });
+  strip.addEventListener('pointermove', (e) => { if (stripY === null) return; scrollBy(e.clientY - stripY); stripY = e.clientY; });
+  ['pointerup', 'pointercancel'].forEach(ev => strip.addEventListener(ev, () => { stripY = null; strip.classList.remove('on'); }));
+
+  // Real buttons: hold Left with one thumb and move with the other finger to drag.
+  document.querySelectorAll('[data-mb]').forEach(el => {
+    const b = el.dataset.mb; let pid = null;
+    el.addEventListener('pointerdown', (e) => { e.preventDefault(); if (pid !== null) return; pid = e.pointerId; el.setPointerCapture?.(pid); el.classList.add('on'); mbtn(b, 1); buzz(); });
+    const up = (e) => { if (e.pointerId !== pid) return; pid = null; el.classList.remove('on'); mbtn(b, 0); };
+    ['pointerup', 'pointercancel', 'lostpointercapture'].forEach(ev => el.addEventListener(ev, up));
+  });
+
+  // ---------------------------------------------------------------- phone keyboard -> laptop typing
+  const kbd = document.getElementById('kbd'), keysRow = document.getElementById('keys');
+  const SENT = '​'.repeat(8); // invisible filler so Backspace always has something to delete
+  let prevVal = SENT, composing = false;
+  const resetKbd = () => { kbd.value = SENT; prevVal = SENT; try { kbd.setSelectionRange(SENT.length, SENT.length); } catch {} };
+  document.getElementById('kbdBtn').addEventListener('click', () => {
+    const open = !keysRow.classList.contains('open');
+    keysRow.classList.toggle('open', open);
+    if (open) { resetKbd(); kbd.focus(); } else kbd.blur();
+  });
+  kbd.addEventListener('compositionstart', () => { composing = true; });
+  kbd.addEventListener('compositionend', () => { composing = false; });
+  kbd.addEventListener('input', () => {
+    const now = kbd.value;
+    let i = 0; while (i < prevVal.length && i < now.length && prevVal[i] === now[i]) i++;
+    for (let d = prevVal.length - i; d > 0; d--) raw({ t: 'kk', k: 'BACKSPACE' });
+    const added = now.slice(i).replace(/​/g, '');
+    if (added) raw({ t: 'kt', text: added });
+    prevVal = now;
+    if (!composing && (now.length < 3 || now.length > 60)) resetKbd();
+  });
+  kbd.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter') { e.preventDefault(); raw({ t: 'kk', k: 'ENTER' }); resetKbd(); }
+  });
+  // keep the phone keyboard open while tapping the extra keys
+  ['pointerdown', 'mousedown'].forEach(ev => keysRow.addEventListener(ev, (e) => e.preventDefault()));
+  keysRow.addEventListener('click', (e) => {
+    const k = e.target.dataset?.k, mod = e.target.dataset?.mod;
+    if (k) { raw({ t: 'kk', k }); buzz(); }
+    if (mod) { const on = !e.target.classList.contains('on'); e.target.classList.toggle('on', on); raw({ t: 'kk', k: mod, v: on ? 1 : 0 }); buzz(); }
+    if (keysRow.classList.contains('open')) kbd.focus();
+  });
+
+  document.addEventListener('contextmenu', e => e.preventDefault());
+  render();
+  if (myName) connect(); else openJoin('Join the game', 'Each phone becomes its own player (up to 4).');
+})();
+</script>
+</body>
+</html>
