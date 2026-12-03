@@ -2,7 +2,7 @@
 
 *Eré* means "play" in Yorùbá. Developed by **Victor Eluyera**.
 
-Turn your phone into a game controller, mouse and keyboard for your Windows laptop. No app to install on the phone: it runs in the phone's browser.
+Turn your phone into a game controller, mouse and keyboard for your Windows or Linux computer. No app to install on the phone: it runs in the phone's browser.
 
 ## Features
 
@@ -28,6 +28,20 @@ Turn your phone into a game controller, mouse and keyboard for your Windows lapt
 
 Phones must be on the **same Wi-Fi** as the laptop. For the most stable link, plug the phone into the laptop with a USB cable and turn on **USB tethering**.
 
+### Linux
+
+1. Download **Erepad-linux.tar.gz** from the website or [Releases](../../releases) and unpack it.
+2. In a terminal in that folder run `./install.sh` (not with sudo). It asks for your password once to allow virtual controllers (`/dev/uinput`), and opens the firewall ports if ufw or firewalld is on.
+3. Log out and back in if it asks, then start **Erepad** from the apps menu or type `erepad`.
+
+Each phone shows up as a "Microsoft X-Box 360 pad", so Steam, SDL and most games map it automatically. Remove it with `~/.local/share/erepad/uninstall.sh`.
+
+## Play on your TV
+
+- **HDMI**: plug the PC into the TV and play as normal.
+- **Steam Link**: stream from the PC to the Steam Link app on a smart TV; Erepad controllers work like real ones.
+- **Xbox Remote Play** (Xbox app on the PC) and **Xbox Cloud Gaming / GeForce NOW** in the PC's browser also see Erepad as an Xbox controller.
+
 ## Run from source
 
 ```powershell
@@ -42,4 +56,12 @@ pip install pyinstaller -r requirements.txt
 .\build.bat
 ```
 
-This makes `dist\Erepad.exe` (about 11 MB).
+This makes `dist\Erepad.exe` (about 14 MB).
+
+## Build the Linux package
+
+```powershell
+python build_linux.py
+```
+
+This makes `dist/Erepad-linux.tar.gz` (the Python source, installer and phone page, about 50 KB).

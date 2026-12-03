@@ -151,7 +151,12 @@ def _pem(label, der):
 
 
 def folder():
-    base = os.environ.get("EREPAD_TLS_DIR") or Path(os.environ.get("LOCALAPPDATA") or Path.home()) / "Erepad" / "tls"
+    if os.environ.get("EREPAD_TLS_DIR"):
+        base = os.environ["EREPAD_TLS_DIR"]
+    elif os.environ.get("LOCALAPPDATA"):  # Windows
+        base = Path(os.environ["LOCALAPPDATA"]) / "Erepad" / "tls"
+    else:  # Linux
+        base = Path(os.environ.get("XDG_DATA_HOME") or Path.home() / ".local" / "share") / "erepad" / "tls"
     return Path(base)
 
 

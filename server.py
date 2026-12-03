@@ -22,7 +22,6 @@ import threading
 import time
 import urllib.parse
 import webbrowser
-from ctypes import wintypes
 from pathlib import Path
 
 import websockets
@@ -37,17 +36,7 @@ STATIC_DIR = BASE_DIR / "static"
 
 # ---------------------------------------------------------------------------
 # Keyboard + mouse mapping (edit these to suit your game).
-# Keys use hardware scan codes so they also work in DirectX games.
 # ---------------------------------------------------------------------------
-SC = {
-    "ESC": 0x01, "1": 0x02, "2": 0x03, "3": 0x04, "4": 0x05, "TAB": 0x0F,
-    "Q": 0x10, "W": 0x11, "E": 0x12, "R": 0x13, "T": 0x14, "F": 0x21, "G": 0x22,
-    "A": 0x1E, "S": 0x1F, "D": 0x20, "Z": 0x2C, "X": 0x2D, "C": 0x2E, "V": 0x2F,
-    "ENTER": 0x1C, "LCTRL": 0x1D, "LSHIFT": 0x2A, "SPACE": 0x39, "LALT": 0x38,
-    # extended keys (arrows)
-    "UP": 0xE048, "DOWN": 0xE050, "LEFT": 0xE04B, "RIGHT": 0xE04D,
-}
-
 BUTTON_KEYS = {
     "A": "SPACE",        # jump / confirm
     "B": "LCTRL",        # crouch / back
@@ -68,112 +57,14 @@ STICK_THRESHOLD = 0.35
 MOUSE_SPEED = 18  # pixels per tick at full right-stick tilt (tick = 1/120 s)
 
 # ---------------------------------------------------------------------------
-# Windows SendInput
+# Keyboard + mouse output: Windows uses SendInput, Linux uses a virtual device (uinput)
 # ---------------------------------------------------------------------------
-user32 = ctypes.WinDLL("user32", use_last_error=True)
-ULONG_PTR = ctypes.c_size_t
-
-INPUT_MOUSE, INPUT_KEYBOARD = 0, 1
-KEYEVENTF_EXTENDEDKEY, KEYEVENTF_KEYUP, KEYEVENTF_SCANCODE = 0x1, 0x2, 0x8
-MOUSEEVENTF_MOVE = 0x1
-MOUSE_FLAGS = {"MOUSE_LEFT": (0x2, 0x4), "MOUSE_RIGHT": (0x8, 0x10), "MOUSE_MIDDLE": (0x20, 0x40)}
-
-
-class MOUSEINPUT(ctypes.Structure):
-    _fields_ = [("dx", wintypes.LONG), ("dy", wintypes.LONG), ("mouseData", wintypes.DWORD),
-                ("dwFlags", wintypes.DWORD), ("time", wintypes.DWORD), ("dwExtraInfo", ULONG_PTR)]
-
-
-class KEYBDINPUT(ctypes.Structure):
-    _fields_ = [("wVk", wintypes.WORD), ("wScan", wintypes.WORD), ("dwFlags", wintypes.DWORD),
-                ("time", wintypes.DWORD), ("dwExtraInfo", ULONG_PTR)]
-
-
-class HARDWAREINPUT(ctypes.Structure):
-    _fields_ = [("uMsg", wintypes.DWORD), ("wParamL", wintypes.WORD), ("wParamH", wintypes.WORD)]
-
-
-class _U(ctypes.Union):
-    _fields_ = [("mi", MOUSEINPUT), ("ki", KEYBDINPUT), ("hi", HARDWAREINPUT)]
-
-
-class INPUT(ctypes.Structure):
-    _anonymous_ = ("u",)
-    _fields_ = [("type", wintypes.DWORD), ("u", _U)]
-
-
-def _send(inp):
-    user32.SendInput(1, ctypes.byref(inp), ctypes.sizeof(INPUT))
-
-
-def key(name, down):
-    if name in MOUSE_FLAGS:
-        inp = INPUT(type=INPUT_MOUSE)
-        inp.mi.dwFlags = MOUSE_FLAGS[name][0 if down else 1]
-        _send(inp)
-        return
-    code = SC[name]
-    flags = KEYEVENTF_SCANCODE | (0 if down else KEYEVENTF_KEYUP)
-    if code > 0xFF:
-        flags |= KEYEVENTF_EXTENDEDKEY
-        code &= 0xFF
-    inp = INPUT(type=INPUT_KEYBOARD)
-    inp.ki.wScan = code
-    inp.ki.dwFlags = flags
-    _send(inp)
-
-
-def mouse_move(dx, dy):
-    inp = INPUT(type=INPUT_MOUSE)
-    inp.mi.dx, inp.mi.dy, inp.mi.dwFlags = int(dx), int(dy), MOUSEEVENTF_MOVE
-    _send(inp)
-
-
-# ---------------------------------------------------------------------------
-# Phone as a wireless mouse + keyboard (works in every mode)
-# ---------------------------------------------------------------------------
-MOUSEEVENTF_WHEEL, MOUSEEVENTF_HWHEEL = 0x0800, 0x1000
-KEYEVENTF_UNICODE = 0x4
-VK = {"BACKSPACE": 0x08, "TAB": 0x09, "ENTER": 0x0D, "ESC": 0x1B, "SPACE": 0x20, "PAGEUP": 0x21, "PAGEDOWN": 0x22,
-      "END": 0x23, "HOME": 0x24, "LEFT": 0x25, "UP": 0x26, "RIGHT": 0x27, "DOWN": 0x28, "DELETE": 0x2E,
-      "WIN": 0x5B, "CTRL": 0x11, "ALT": 0x12, "SHIFT": 0x10,
-      "VOLUP": 0xAF, "VOLDOWN": 0xAE, "MUTE": 0xAD, "PLAYPAUSE": 0xB3}
-VK_EXTENDED = {0x21, 0x22, 0x23, 0x24, 0x25, 0x26, 0x27, 0x28, 0x2E, 0x5B}
+IS_WIN = sys.platform == "win32"
+if IS_WIN:
+    from win_input import key, mouse_move, mouse_wheel, vk_key, type_text, VK
+else:
+    from linux_input import key, mouse_move, mouse_wheel, vk_key, type_text, VK
 MOUSE_BTN = {"left": "MOUSE_LEFT", "right": "MOUSE_RIGHT", "middle": "MOUSE_MIDDLE"}
-
-
-def mouse_wheel(dy=0, dx=0):
-    for amount, flag in ((dy, MOUSEEVENTF_WHEEL), (dx, MOUSEEVENTF_HWHEEL)):
-        if amount:
-            inp = INPUT(type=INPUT_MOUSE)
-            inp.mi.dwFlags = flag
-            inp.mi.mouseData = ctypes.c_ulong(int(amount) & 0xFFFFFFFF).value
-            _send(inp)
-
-
-def vk_key(name, down):
-    code = VK.get(name)
-    if code is None:
-        return
-    inp = INPUT(type=INPUT_KEYBOARD)
-    inp.ki.wVk = code
-    inp.ki.dwFlags = (0 if down else KEYEVENTF_KEYUP) | (KEYEVENTF_EXTENDEDKEY if code in VK_EXTENDED else 0)
-    _send(inp)
-
-
-def type_text(text):
-    for ch in text[:200]:
-        if ch == "\n":
-            vk_key("ENTER", True); vk_key("ENTER", False)
-            continue
-        units = ch.encode("utf-16-le")
-        for i in range(0, len(units), 2):
-            u = int.from_bytes(units[i:i + 2], "little")
-            for up in (0, KEYEVENTF_KEYUP):
-                inp = INPUT(type=INPUT_KEYBOARD)
-                inp.ki.wScan = u
-                inp.ki.dwFlags = KEYEVENTF_UNICODE | up
-                _send(inp)
 
 
 class KeyboardBackend:
@@ -233,7 +124,7 @@ class KeyboardBackend:
         self.right = (0.0, 0.0)
 
 
-class XboxBackend:
+class WindowsPad:
     name = "xbox"
 
     def __init__(self):
@@ -277,6 +168,12 @@ class XboxBackend:
         except Exception:
             pass
         del self.pad
+
+
+if not IS_WIN:
+    from linux_input import LinuxPad as XboxBackend  # noqa: F811  (Linux: uinput controller)
+else:
+    XboxBackend = WindowsPad
 
 
 # ---------------------------------------------------------------------------
@@ -338,7 +235,8 @@ class Hub:
                     self.players.pop(pid, None)
                     log(f"Could not add a controller: {e}")
                     return None
-                self._hook_rumble(p)
+                if IS_WIN:
+                    self._hook_rumble(p)
             log(f"P{slot} joined: {name} ({ws.remote_address[0]})")
         else:
             if not p.sockets:
@@ -462,12 +360,49 @@ def lan_ip():
         s.close()
 
 
-def wifi_watch():
-    """Keep WIFI up to date with the laptop's Wi-Fi name and signal."""
+def _run(cmd, timeout):
+    kw = {"creationflags": 0x08000000} if IS_WIN else {}  # no console window flash on Windows
+    return subprocess.run(cmd, capture_output=True, text=True, timeout=timeout, **kw).stdout
+
+
+def wifi_watch_linux():
+    """Linux: Wi-Fi name and signal from NetworkManager, addresses from `ip`."""
     while True:
         try:
-            out = subprocess.run(["netsh", "wlan", "show", "interfaces"], capture_output=True, text=True,
-                                 timeout=5, creationflags=0x08000000).stdout
+            for line in _run(["nmcli", "-t", "-f", "ACTIVE,SSID,SIGNAL,FREQ", "dev", "wifi"], 5).splitlines():
+                parts = line.replace("\\:", "\0").split(":")
+                if parts and parts[0] == "yes" and len(parts) >= 4:
+                    ssid = parts[1].replace("\0", ":")
+                    freq = parts[3].split()[0] if parts[3] else ""
+                    band = ("5 GHz" if freq.startswith("5") else "6 GHz" if freq.startswith("6") else "2.4 GHz") if freq else None
+                    WIFI.clear()
+                    WIFI.update({"ssid": ssid, "signal": parts[2] + "%", "band": band})
+                    break
+            else:
+                WIFI.clear()
+        except Exception:
+            pass
+        try:
+            rows = []
+            for line in _run(["ip", "-4", "-o", "addr", "show"], 5).splitlines():
+                f = line.split()
+                if len(f) >= 4 and f[2] == "inet":
+                    ip = f[3].split("/")[0]
+                    if not ip.startswith(("127.", "169.254.")):
+                        rows.append({"ip": ip, "via": nice_iface(f[1])})
+            ADDRS[:] = rows
+        except Exception:
+            pass
+        time.sleep(15)
+
+
+def wifi_watch():
+    """Keep WIFI up to date with the laptop's Wi-Fi name and signal."""
+    if not IS_WIN:
+        return wifi_watch_linux()
+    while True:
+        try:
+            out = _run(["netsh", "wlan", "show", "interfaces"], 5)
             info = {}
             for line in out.splitlines():
                 k, _, v = line.partition(":")
@@ -486,8 +421,7 @@ def wifi_watch():
             # every network the laptop is on (Wi-Fi, its own hotspot, USB cable from a phone…)
             ps = ("Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -notlike '127.*' -and "
                   "$_.IPAddress -notlike '169.254.*' } | Select-Object IPAddress,InterfaceAlias | ConvertTo-Json -Compress")
-            out = subprocess.run(["powershell", "-NoProfile", "-Command", ps], capture_output=True, text=True,
-                                 timeout=10, creationflags=0x08000000).stdout.strip()
+            out = _run(["powershell", "-NoProfile", "-Command", ps], 10).strip()
             rows = json.loads(out) if out else []
             rows = [rows] if isinstance(rows, dict) else rows
             ADDRS[:] = [{"ip": r["IPAddress"], "via": nice_iface(r["InterfaceAlias"])} for r in rows]
@@ -506,6 +440,18 @@ def nice_iface(alias):
         return "USB cable"
     if "bluetooth" in a:
         return "Bluetooth"
+    if not IS_WIN:  # Linux names: wlan0 / wlp2s0, eth0 / enp3s0, usb0, docker0, virbr0…
+        if a.startswith(("docker", "veth", "virbr", "br-", "vmnet", "vboxnet", "lxc", "tun", "tap", "zt", "tailscale")):
+            return "Virtual (ignore)"
+        if a.startswith(("usb", "rndis")) or a.startswith("enx"):
+            return "USB cable"
+        if a.startswith(("wl", "wlan")):
+            return "Wi-Fi"
+        if a.startswith(("en", "eth")):
+            return "Ethernet"
+        if a.startswith(("ap", "uap")):
+            return "Laptop hotspot"
+        return alias
     if "vethernet" in a or "virtual" in a or "vmware" in a or "virtualbox" in a or "wsl" in a:
         return "Virtual (ignore)"
     return alias
@@ -649,6 +595,13 @@ def xbox_works():
 def install_driver():
     """First run on a new PC: install the free ViGEmBus driver that lets Windows see
     virtual Xbox controllers. Windows shows its own installer and asks for permission."""
+    if not IS_WIN:
+        print("=" * 56)
+        print(" Erepad can't make controllers yet: it needs access to")
+        print(" /dev/uinput. Run this once, then log out and back in:")
+        print("   ./install.sh             (in the Erepad Linux folder)")
+        print("=" * 56)
+        return False
     try:
         import vgamepad
         arch = "x64" if sys.maxsize > 2**32 else "x86"
@@ -682,7 +635,8 @@ async def main(mode, open_browser):
         if ok:
             mode = "xbox"
         elif mode == "xbox":
-            raise SystemExit("Xbox mode needs the ViGEmBus controller driver.")
+            raise SystemExit("Xbox mode needs the ViGEmBus controller driver." if IS_WIN else
+                             "Xbox mode needs access to /dev/uinput (see install.sh).")
         else:
             mode = "keyboard"
             print("Using keyboard + mouse mode (no virtual Xbox controller driver).")
@@ -784,11 +738,13 @@ async def main(mode, open_browser):
 
 def harden_process():
     """Avoid the two common Windows causes of the pad 'freezing'."""
+    if not IS_WIN:
+        return
     k32 = ctypes.WinDLL("kernel32", use_last_error=True)
     # 1) Quick Edit: clicking inside the console window pauses the whole program
     #    until you press a key. Turn it off for this window.
     h = k32.GetStdHandle(-10)  # STD_INPUT_HANDLE
-    mode = wintypes.DWORD()
+    mode = ctypes.c_ulong()
     if k32.GetConsoleMode(h, ctypes.byref(mode)):
         ENABLE_QUICK_EDIT, ENABLE_EXTENDED_FLAGS = 0x40, 0x80
         k32.SetConsoleMode(h, (mode.value & ~ENABLE_QUICK_EDIT) | ENABLE_EXTENDED_FLAGS)
@@ -805,15 +761,18 @@ if __name__ == "__main__":
     ap.add_argument("--uninstall", action="store_true", help="remove Erepad from this computer")
     ap.add_argument("link", nargs="?", help="erepad:// link from the landing page")
     args = ap.parse_args()
-    import installer
-    if args.uninstall:
-        installer.uninstall()
-        sys.exit(0)
-    # Downloaded copy: install it, start the installed copy, and quit this one.
-    passthrough = [a for a in sys.argv[1:] if not a.lower().startswith("erepad:")]
-    if installer.install_and_launch(VERSION, passthrough):
-        time.sleep(2)
-        sys.exit(0)
+    if IS_WIN:
+        import installer
+        if args.uninstall:
+            installer.uninstall()
+            sys.exit(0)
+        # Downloaded copy: install it, start the installed copy, and quit this one.
+        passthrough = [a for a in sys.argv[1:] if not a.lower().startswith("erepad:")]
+        if installer.install_and_launch(VERSION, passthrough):
+            time.sleep(2)
+            sys.exit(0)
+    elif args.uninstall:
+        sys.exit("On Linux, run ./uninstall.sh in the Erepad folder.")
     if already_running():
         print("Erepad is already running on this laptop. Opening its screen…")
         webbrowser.open(f"http://localhost:{HTTP_PORT}/host")
